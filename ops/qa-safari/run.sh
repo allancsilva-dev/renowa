@@ -12,18 +12,21 @@ APP_URL_MATCH="${APP_URL_MATCH:-localhost:7101}"
 find_tab() {
   osascript <<OSA
 tell application "Safari"
-  set w to window 1
-  repeat with i from 1 to (count of tabs of w)
-    if (URL of tab i of w) contains "$APP_URL_MATCH" then return i
+  repeat with w in windows
+    repeat with i from 1 to (count of tabs of w)
+      if (URL of tab i of w) contains "$APP_URL_MATCH" then return (id of w as text) & ":" & (i as text)
+    end repeat
   end repeat
-  return 0
+  return "0:0"
 end tell
 OSA
 }
 
-TAB="$(find_tab)"
+FOUND="$(find_tab)"
+WINDOW_ID="${FOUND%%:*}"
+TAB="${FOUND##*:}"
 if [[ "$TAB" == "0" || -z "$TAB" ]]; then
-  print -r -- "ERRO: nenhuma aba com $APP_URL_MATCH na janela 1 do Safari" >&2
+  print -r -- "ERRO: nenhuma aba com $APP_URL_MATCH no Safari" >&2
   exit 1
 fi
 
@@ -31,19 +34,20 @@ focus() {
   osascript >/dev/null <<OSA
 tell application "Safari"
   activate
-  set current tab of window 1 to tab $TAB of window 1
+  set index of window id $WINDOW_ID to 1
+  set current tab of window id $WINDOW_ID to tab $TAB of window id $WINDOW_ID
 end tell
 OSA
 }
 
 js() { # js <código>  — executa e devolve o resultado como texto
-  osascript -e "tell application \"Safari\" to do JavaScript \"$1\" in tab $TAB of window 1"
+  osascript -e "tell application \"Safari\" to do JavaScript \"$1\" in tab $TAB of window id $WINDOW_ID"
 }
 
 js_file() { # js_file <arquivo>
   osascript <<OSA
 tell application "Safari"
-  do JavaScript (read POSIX file "$1" as «class utf8») in tab $TAB of window 1
+  do JavaScript (read POSIX file "$1" as «class utf8») in tab $TAB of window id $WINDOW_ID
 end tell
 OSA
 }

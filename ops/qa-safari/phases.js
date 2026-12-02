@@ -1069,22 +1069,29 @@
     /* Data civil de São Paulo: Q.today() é UTC e vira o dia seguinte depois das 21h (backend recusa data futura). */
     var hojeSP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     async function abrirVendedores(visao) {
-      await screen('/prepostos', 'Prepostos → Financeiro');
+      await go('/prepostos');
       ok('p15: /prepostos redireciona para /financeiro?aba=vendedores', location.pathname === '/financeiro' && location.search === '?aba=vendedores', location.pathname + location.search);
+      ok('p15: Financeiro abriu sem erro', !Q.screenErrors(), Q.screenErrors() || '');
       var abaV = btn(/^Vendedores$/);
       ok('p15: aba Vendedores existe no Financeiro', !!abaV);
       await sleep(400); await settle();
+      if (!visao) {
+        var filtro = document.querySelector('select[aria-label="Filtrar por status"]');
+        if (filtro) Q.nativeSet(filtro, '');
+        await sleep(500); await settle();
+      }
       if (visao) { var v = btn(new RegExp('^' + visao + '$')); if (v) v.click(); await sleep(500); await settle(); }
     }
 
     /* 2. cadastro de vendedor pela tela (aba Vendedores → Cadastro) */
-    await abrirVendedores('Cadastro');
+    await abrirVendedores('Cadastro de externos');
     var novo = btn(/Novo Vendedor/i);
     if (!ok('p15: botão "Novo Vendedor"', !!novo)) return 'sem botão';
     novo.click();
     var dlg = await waitFor(function () { return Q.dlg(); }, 6000);
     var root = dlg || document;
     Q.nativeSet(root.querySelector('#preposto-nome'), S + ' Preposto');
+    Q.nativeSet(root.querySelector('#preposto-documento'), Q.cnpj('11' + S.replace(/\D/g, '') + '0002'));
     Q.nativeSet(root.querySelector('#preposto-percentual'), '3');
     Q.nativeSet(root.querySelector('#preposto-email'), 'qa.' + S.toLowerCase() + '@exemplo.com');
     var s = await Q.submitForm(root, /^Salvar$/);
@@ -1311,11 +1318,27 @@
       await del(extras[x].path, extras[x].label || extras[x].path, extras[x].versioned ? extras[x].path : null);
     }
     /* toda nota do pedido, não só a última registrada */
-    var pedidosComNota = [st.ids.pedidoLiberado, st.ids.pedido].filter(Boolean);
+    var pedidosComNota = [st.ids.pedidoLiberado, st.ids.pedido, st.ids.pedidoPreposto].filter(Boolean);
     for (var pi = 0; pi < pedidosComNota.length; pi++) {
       var det = await api('GET', '/faturamento/pedidos/' + pedidosComNota[pi]);
       var notas = (det.body && det.body.data && det.body.data.notas) || [];
       for (var ni = 0; ni < notas.length; ni++) {
+        var vendas = (await api('GET', '/prepostos/vendas?search=' + encodeURIComponent(notas[ni].numero_nota))).body;
+        var listaVendas = vendas && (vendas.data || vendas) || [];
+        if (Array.isArray(listaVendas)) for (var vi = 0; vi < listaVendas.length; vi++) {
+          if (listaVendas[vi].status === 'pago') {
+            var estV = await api('PATCH', '/prepostos/vendas/' + listaVendas[vi].uuid + '/pagamento', { data_pagamento: null, version: listaVendas[vi].version });
+            res.push({ alvo: 'pagamento do vendedor ' + notas[ni].numero_nota, status: estV.status, corpo: estV.status >= 400 ? estV.text.slice(0, 160) : '' });
+          }
+        }
+        var cr = await api('GET', '/financeiro/comissoes?limit=100&search=' + encodeURIComponent(notas[ni].numero_nota));
+        var cs = cr.body && (cr.body.data || cr.body) || [];
+        if (Array.isArray(cs)) for (var ci = 0; ci < cs.length; ci++) {
+          if (cs[ci].numero_nfe === notas[ni].numero_nota && cs[ci].status === 'pago') {
+            var estC = await api('PATCH', '/financeiro/comissoes/' + cs[ci].uuid + '/estorno', { version: cs[ci].version });
+            res.push({ alvo: 'pagamento da empresa ' + notas[ni].numero_nota, status: estC.status, corpo: estC.status >= 400 ? estC.text.slice(0, 160) : '' });
+          }
+        }
         var r = await api('DELETE', '/faturamento/notas/' + notas[ni].uuid + '?version=' + notas[ni].version);
         res.push({ alvo: 'nota fiscal ' + notas[ni].numero_nota, status: r.status, corpo: r.status >= 400 ? r.text.slice(0, 160) : '' });
       }
@@ -1324,6 +1347,7 @@
     if (st.ids.pedido) await del('/pedidos/' + st.ids.pedido, 'pedido interno', '/pedidos/' + st.ids.pedido);
     if (st.ids.pedidoExterno) await del('/pedidos/' + st.ids.pedidoExterno, 'pedido externo', '/pedidos/' + st.ids.pedidoExterno);
     if (st.ids.pedidoExternoCross) await del('/pedidos/' + st.ids.pedidoExternoCross, 'pedido externo (outro fornecedor)', '/pedidos/' + st.ids.pedidoExternoCross);
+    if (st.ids.pedidoPreposto) await del('/pedidos/' + st.ids.pedidoPreposto, 'pedido com vendedor', '/pedidos/' + st.ids.pedidoPreposto);
     if (st.ids.produto) await del('/produtos/' + st.ids.produto, 'produto');
     if (st.ids.cliente) await del('/clientes/' + st.ids.cliente, 'cliente');
     if (st.ids.fornecedor) await del('/fornecedores/' + st.ids.fornecedor, 'fornecedor');
