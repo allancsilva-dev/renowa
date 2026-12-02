@@ -28,6 +28,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.3.0',
+    date: '2026-12-02',
+    commit: '35ab894',
+    items: [
+      { tipo: 'novo', texto: 'Agora você pode cadastrar vendedores externos no Financeiro, mesmo sem dar acesso ao sistema.' },
+      { tipo: 'correcao', texto: 'Ao registrar uma nota fiscal, vendedores sem comissão não precisam ter um percentual informado.' },
+    ],
+  },
+  {
     version: '1.2.2',
     date: '2026-11-27',
     commit: '8dbe601',
