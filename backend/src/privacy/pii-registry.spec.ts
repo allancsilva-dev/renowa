@@ -94,7 +94,7 @@ describe('Registro de PII', () => {
    * `mobile_sessions.user_uuid` são chaveados pelo uuid, não pelo id): o que
    * não pode é um plano dependente do id vir antes de quem o resolve.
    */
-  it.each(['CLIENT', 'USER'] as const)('o ramo %s começa pela tabela do titular', (subject) => {
+  it.each(['CLIENT', 'USER', 'PREPOSTO'] as const)('o ramo %s começa pela tabela do titular', (subject) => {
     const doRamo = PII_REGISTRY.filter((plano) => plano.subject === subject);
 
     expect(doRamo[0].vinculo.kind).toBe('own-uuid');

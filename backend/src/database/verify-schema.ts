@@ -72,7 +72,7 @@ const CHECKS_ESPERADOS: CheckEsperado[] = [
     expressao: "action = ANY (ARRAY['READ','CREATE','UPDATE','DELETE','EXPORT','AUDIT_READ'])",
     origem: '0010',
   },
-  { tabela: 'lgpd_requests', nome: 'lgpd_requests_subject_type_check', validado: true, expressao: "subject_type = 'CLIENT'", origem: '0011' },
+  { tabela: 'lgpd_requests', nome: 'lgpd_requests_subject_type_check', validado: true, expressao: "subject_type = ANY (ARRAY['CLIENT','USER','PREPOSTO'])", origem: '0055' },
   {
     tabela: 'lgpd_requests',
     nome: 'lgpd_requests_request_type_check',

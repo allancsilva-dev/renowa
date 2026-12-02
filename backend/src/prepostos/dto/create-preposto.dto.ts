@@ -23,8 +23,8 @@ export class CreatePrepostoDto {
   @Transform(trim) @IsNotEmpty() @IsString() @MinLength(2) @MaxLength(200)
   nome: string;
 
-  @Transform(digitsOrNull) @IsOptional() @IsString() @IsCpfOrCnpj()
-  documento?: string | null;
+  @Transform(digitsOrNull) @IsNotEmpty() @IsString() @IsCpfOrCnpj()
+  documento: string;
 
   @Transform(trimOrNull) @IsOptional() @IsString() @MaxLength(30)
   telefone?: string | null;

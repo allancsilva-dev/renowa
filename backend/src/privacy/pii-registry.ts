@@ -18,7 +18,7 @@
  * para cá em vez de manter a lista em prosa.
  */
 
-export type SubjectType = 'CLIENT' | 'USER';
+export type SubjectType = 'CLIENT' | 'USER' | 'PREPOSTO';
 
 /** Como a linha chega ao titular. */
 export type Vinculo =
@@ -55,6 +55,27 @@ export interface PiiTablePlan {
 }
 
 export const PII_REGISTRY: readonly PiiTablePlan[] = [
+  // ── Ramo PREPOSTO ─────────────────────────────────────────────────────────
+  {
+    table: 'prepostos',
+    subject: 'PREPOSTO',
+    vinculo: { kind: 'own-uuid', column: 'uuid' },
+    columns: {
+      nome: { set: 'marker' }, documento: { set: 'null' },
+      telefone: { set: 'null' }, email: { set: 'null' }, endereco_completo: { set: 'null' },
+    },
+    softDelete: true,
+    bumpVersion: true,
+    motivo: 'Representante externo: identificação e contatos; histórico de pedidos e comissões é preservado.',
+  },
+  {
+    table: 'financeiro_movimentacao',
+    subject: 'PREPOSTO',
+    vinculo: { kind: 'via', sql: 'id IN (SELECT movimento_id FROM preposto_comissoes WHERE tenant_id = $1 AND preposto_id = $2 AND movimento_id IS NOT NULL)' },
+    columns: { descricao: { set: 'literal', value: 'Comissão de vendedor externo – dados removidos' } },
+    bumpVersion: true,
+    motivo: 'O texto da saída de comissão contém o nome do representante; valores e datas permanecem.',
+  },
   // ── Ramo CLIENT ────────────────────────────────────────────────────────────
   {
     table: 'clientes',
@@ -269,13 +290,9 @@ export const TABELAS_SEM_PII: Readonly<Record<string, string>> = {
   comissoes:
     'Só identificadores, datas, valores e status. Os campos que poderiam vazar '
     + '(numero_pedido, numero_nfe) são referências, não dado do titular.',
-  financeiro_movimentacao:
-    '`descricao` é texto livre, mas a tabela não tem vínculo com titular algum: '
-    + 'não há cliente_id nem user_id, então nenhuma solicitação a alcança. Se '
-    + 'ganhar vínculo, sai desta lista.',
   fornecedores:
     'Pessoa jurídica fornecedora. `lgpd_requests_subject_type_check` só aceita '
-    + 'CLIENT e USER — fornecedor não é titular no modelo atual.',
+    + 'CLIENT, USER e PREPOSTO — fornecedor não é titular no modelo atual.',
   transportadoras: 'Mesma razão de fornecedores: pessoa jurídica, não titular.',
   produtos: 'Catálogo. Código, descrição e preço.',
   produto_fotos:
@@ -299,12 +316,6 @@ export const TABELAS_SEM_PII: Readonly<Record<string, string>> = {
     + 'um TERCEIRO, que não é CLIENT nem USER e portanto não tem tipo de titular '
     + 'nem caminho de solicitação. Apagar por tabela de carona numa solicitação de '
     + 'outro titular seria decisão de negócio, não técnica. Ver PROB-0076.',
-  prepostos:
-    'FORA DO ESCOPO ATUAL, NÃO ISENTA — mesmo caso de parceiros_comerciais: nome, '
-    + 'CPF, telefone, e-mail e endereço de representante externo, que não é CLIENT '
-    + 'nem USER e portanto não tem tipo de titular nem caminho de solicitação. '
-    + 'Controles hoje: acesso só com prepostos.ver (vendedor não tem), pedido expõe '
-    + 'só uuid+nome, pull de sync não leva preposto_id, documento opcional. Ver PROB-0076.',
   preposto_comissoes:
     'Só identificadores, snapshots fiscais (número da nota, data), valores e status. '
     + 'O dado pessoal do preposto fica em prepostos.',

@@ -3,7 +3,7 @@ import type { ApiResponse, PaginatedResponse, Preposto } from '@/types';
 
 export interface PrepostoPayload {
   nome: string;
-  documento: string | null;
+  documento: string;
   telefone: string | null;
   email: string | null;
   endereco_completo: string | null;
@@ -72,8 +72,8 @@ export async function fetchPrepostoVendas(params: {
 export interface VendedorOpcao { tipo: 'usuario' | 'preposto'; uuid: string; nome: string }
 
 /**
- * Todos os vendedores possíveis (usuários do tenant e prepostos legados com
- * comissão), sem depender de período ou status. A resposta vem no envelope
+ * Todos os vendedores possíveis (usuários do tenant e externos ativos), sem
+ * depender de período ou status. A resposta vem no envelope
  * `{ data }` do ResponseInterceptor, como toda resposta que não é paginada.
  */
 export async function fetchVendedoresOpcoes(params: { search?: string }): Promise<VendedorOpcao[]> {

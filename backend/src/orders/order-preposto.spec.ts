@@ -58,6 +58,16 @@ describe('Pedido — preposto no cabeçalho', () => {
     expect(manager.query).not.toHaveBeenCalledWith(expect.stringContaining('FROM prepostos'), expect.anything());
   });
 
+  it('papel personalizado não pode definir nem remover preposto pela API', async () => {
+    const { resolve } = subject();
+    await expect(resolve({ ...base, preposto_uuid: prepostoUuid }, user(['COMERCIAL'])))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    await expect(resolve({ ...base, preposto_uuid: null }, user(['COMERCIAL'])))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    const refs = await resolve(base, user(['COMERCIAL']), 7);
+    expect(refs.preposto_id).toBe(7);
+  });
+
   it('PUT de ADMIN sem preposto remove o vínculo (substituição completa do cabeçalho)', async () => {
     const { resolve } = subject();
     const refs = await resolve({ ...base, vendedor_uuid: vendedorUuid }, user(['ADMIN']), 7);

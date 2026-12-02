@@ -6,6 +6,8 @@ import PedidoExternoForm from './PedidoExternoForm';
 
 const mocks = vi.hoisted(() => ({ fetchOrder: vi.fn(), saveExternalOrder: vi.fn(), liberarOrder: vi.fn(), navigate: vi.fn() }));
 const rota = vi.hoisted(() => ({ params: {} as { uuid?: string }, search: 'duplicar=externo-fonte' }));
+const authState = vi.hoisted(() => ({ gestor: false }));
+const prepostos = vi.hoisted(() => ({ fetch: vi.fn() }));
 
 vi.mock('@/services/orders.service', () => ({
   fetchOrder: (...args: unknown[]) => mocks.fetchOrder(...args),
@@ -18,8 +20,9 @@ vi.mock('@/lib/fetchAllPages', () => ({
     : []),
 }));
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ hasAnyRole: () => false, hasPermission: () => true }),
+  useAuth: () => ({ hasAnyRole: () => authState.gestor, hasPermission: () => true }),
 }));
+vi.mock('@/services/prepostos.service', () => ({ fetchPrepostos: (...args: unknown[]) => prepostos.fetch(...args) }));
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mocks.navigate, useParams: () => rota.params,
   useSearchParams: () => [new URLSearchParams(rota.search)],
@@ -30,6 +33,27 @@ afterEach(() => {
   vi.clearAllMocks();
   rota.params = {};
   rota.search = 'duplicar=externo-fonte';
+  authState.gestor = false;
+});
+
+it('seleciona vendedor externo no pedido externo', async () => {
+  authState.gestor = true;
+  rota.params = { uuid: 'externo-1' };
+  rota.search = '';
+  prepostos.fetch.mockResolvedValue({ data: [{ uuid: 'prep-1', nome: 'Paula Externa' }], meta: { page: 1, totalPages: 1 } });
+  mocks.fetchOrder.mockResolvedValue({
+    uuid: 'externo-1', version: 2, origem: 'externo', status: 'em_aberto', data: '2025-01-01',
+    cliente: { uuid: 'cli-1', razao_social: 'Cliente Um' }, fornecedor: { uuid: 'forn-1', razao_social: 'Fornecedor Um' },
+    numero_pedido_externo: 'EXT-11', sistema_origem: 'SAP', total_com_imposto: '10.00',
+  });
+  mocks.saveExternalOrder.mockResolvedValue({ uuid: 'externo-1', version: 3 });
+  render(<PedidoExternoForm />);
+  fireEvent.focus(await screen.findByRole('combobox', { name: 'Vendedor' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Paula Externa · Externo' }));
+  fireEvent.submit(screen.getByRole('button', { name: 'Salvar pedido' }).closest('form')!);
+  await waitFor(() => expect(mocks.saveExternalOrder).toHaveBeenCalledWith(
+    expect.objectContaining({ preposto_uuid: 'prep-1', vendedor_uuid: undefined }), 'externo-1',
+  ));
 });
 
 describe('PedidoExternoForm — duplicação', () => {

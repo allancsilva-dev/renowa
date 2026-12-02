@@ -45,7 +45,7 @@ describe('DEFAULT_ROLE_PERMISSIONS', () => {
     expect(new Set(DEFAULT_ROLE_PERMISSIONS.gestao)).toEqual(new Set(PERMISSION_SLUGS));
   });
 
-  it('grants financeiro visibility/liberation of pedidos plus faturamento and prepostos read', () => {
+  it('grants financeiro pedidos, faturamento e manutenção de prepostos', () => {
     expect(new Set(DEFAULT_ROLE_PERMISSIONS.financeiro)).toEqual(new Set([
       PermissionSlug.FinanceiroVer,
       PermissionSlug.FinanceiroEditar,
@@ -54,6 +54,8 @@ describe('DEFAULT_ROLE_PERMISSIONS', () => {
       PermissionSlug.FaturamentoVer,
       PermissionSlug.FaturamentoEditar,
       PermissionSlug.PrepostosVer,
+      PermissionSlug.PrepostosCriar,
+      PermissionSlug.PrepostosEditar,
     ]));
   });
 
@@ -77,16 +79,17 @@ describe('DEFAULT_ROLE_PERMISSIONS', () => {
     }
   });
 
-  // Preposto tem documento/contato e comissão de terceiro: vendedor não vê;
-  // financeiro só lê (paga com financeiro.editar). Espelha a 0050.
-  it('grants prepostos only read to financeiro and nothing to vendedor', () => {
+  // O vendedor não lê PII de terceiro. Financeiro mantém o cadastro, sem excluir.
+  it('permite manutenção de prepostos ao financeiro sem conceder exclusão', () => {
     const slugs = [
       PermissionSlug.PrepostosVer, PermissionSlug.PrepostosCriar,
       PermissionSlug.PrepostosEditar, PermissionSlug.PrepostosDeletar,
     ];
     for (const slug of slugs) expect(DEFAULT_ROLE_PERMISSIONS.vendedor).not.toContain(slug);
     expect(DEFAULT_ROLE_PERMISSIONS.financeiro).toContain(PermissionSlug.PrepostosVer);
-    expect(DEFAULT_ROLE_PERMISSIONS.financeiro).not.toContain(PermissionSlug.PrepostosEditar);
+    expect(DEFAULT_ROLE_PERMISSIONS.financeiro).toContain(PermissionSlug.PrepostosCriar);
+    expect(DEFAULT_ROLE_PERMISSIONS.financeiro).toContain(PermissionSlug.PrepostosEditar);
+    expect(DEFAULT_ROLE_PERMISSIONS.financeiro).not.toContain(PermissionSlug.PrepostosDeletar);
   });
 });
 

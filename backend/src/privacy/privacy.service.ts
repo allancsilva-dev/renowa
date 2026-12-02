@@ -20,7 +20,7 @@ export class PrivacyService {
   }
 
   async create(dto: CreateLgpdRequestDto, user: RequestUser) {
-    const table = dto.subjectType === 'CLIENT' ? 'clientes' : 'usuarios';
+    const table = { CLIENT: 'clientes', USER: 'usuarios', PREPOSTO: 'prepostos' }[dto.subjectType];
     const subject = await this.dataSource.query(
       `SELECT uuid FROM ${table} WHERE tenant_id = $1 AND uuid = $2`,
       [user.tenantId, dto.subjectUuid],
@@ -66,22 +66,27 @@ export class PrivacyService {
           const subject = request.subject_type;
           const purgadas = await this.runErasure(manager, user.tenantId, subject, request.subject_uuid);
 
-          request.result = subject === 'CLIENT'
-            ? { strategy: 'ANONYMIZED_WITH_RELATIONS_RETAINED', fieldsRemoved: purgadas.length }
-            : { strategy: 'ANONYMIZED_AND_SESSIONS_REVOKED', fieldsRemoved: purgadas.length };
+          request.result = {
+            strategy: subject === 'USER' ? 'ANONYMIZED_AND_SESSIONS_REVOKED' : 'ANONYMIZED_WITH_RELATIONS_RETAINED',
+            fieldsRemoved: purgadas.length,
+          };
 
           await this.audit.record({
             tenantId: user.tenantId, actor: user, action: 'DELETE',
-            resourceType: subject === 'CLIENT' ? 'cliente' : 'usuario',
+            resourceType: { CLIENT: 'cliente', USER: 'usuario', PREPOSTO: 'preposto' }[subject],
             resourceUuid: request.subject_uuid, fields: purgadas,
             purpose: 'Direito de apagamento aprovado',
           }, manager);
         } else {
-          const rows = request.subject_type === 'CLIENT'
-            ? await manager.query(`SELECT uuid, razao_social, cnpj, email, tel, endereco, bairro, cidade, uf,
-              cep, contato, inscricao_estadual, suframa, created_at, updated_at FROM clientes WHERE tenant_id = $1 AND uuid = $2`, [user.tenantId, request.subject_uuid])
-            : await manager.query(`SELECT uuid, email, nome, roles, is_active, created_at, updated_at
-              FROM usuarios WHERE tenant_id = $1 AND uuid = $2`, [user.tenantId, request.subject_uuid]);
+          const exportQueries = {
+            CLIENT: `SELECT uuid, razao_social, cnpj, email, tel, endereco, bairro, cidade, uf,
+              cep, contato, inscricao_estadual, suframa, created_at, updated_at FROM clientes WHERE tenant_id = $1 AND uuid = $2`,
+            USER: `SELECT uuid, email, nome, roles, is_active, created_at, updated_at
+              FROM usuarios WHERE tenant_id = $1 AND uuid = $2`,
+            PREPOSTO: `SELECT uuid, nome, documento, telefone, email, endereco_completo, created_at, updated_at
+              FROM prepostos WHERE tenant_id = $1 AND uuid = $2`,
+          };
+          const rows = await manager.query(exportQueries[request.subject_type], [user.tenantId, request.subject_uuid]);
           if (!rows[0]) throw new NotFoundException('Titular nao encontrado.');
           exportData = rows[0] as Record<string, unknown>;
           request.result = { format: 'JSON', generatedAt: new Date().toISOString(), deliveredInline: true };

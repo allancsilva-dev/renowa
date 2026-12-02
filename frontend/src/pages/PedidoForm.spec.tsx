@@ -654,7 +654,7 @@ describe('PedidoForm — preposto no campo Vendedor', () => {
     await screen.findByDisplayValue('Cliente Um');
   }
 
-  it('oferece apenas usuários existentes e envia vendedor_uuid ao escolher um', async () => {
+  it('oferece usuários e externos e envia vendedor_uuid ao escolher um usuário', async () => {
     authState.gestor = true;
     fetchAllPages.mockImplementation(async (path: string) => path === '/users'
       ? [{ authUserId: 'user-1', name: 'Ana Vendedora', active: true }]
@@ -662,7 +662,7 @@ describe('PedidoForm — preposto no campo Vendedor', () => {
     await montarEdicao(pedido());
 
     fireEvent.focus(screen.getByRole('combobox', { name: 'Vendedor' }));
-    expect(screen.queryByRole('option', { name: 'Paula Preposta · Preposto' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'Paula Preposta · Externo' })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('option', { name: 'Ana Vendedora' }));
     fireEvent.submit(screen.getByRole('button', { name: 'Salvar pedido' }).closest('form')!);
 
@@ -672,10 +672,20 @@ describe('PedidoForm — preposto no campo Vendedor', () => {
     expect(payload.vendedor_uuid).toBe('user-1');
   });
 
+  it('envia preposto_uuid ao escolher vendedor externo', async () => {
+    authState.gestor = true;
+    await montarEdicao(pedido());
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Vendedor' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Paula Preposta · Externo' }));
+    fireEvent.submit(screen.getByRole('button', { name: 'Salvar pedido' }).closest('form')!);
+    await waitFor(() => expect(saveOrder).toHaveBeenCalled());
+    expect(saveOrder.mock.calls.at(-1)![0]).toEqual(expect.objectContaining({ preposto_uuid: 'prep-1', vendedor_uuid: undefined }));
+  });
+
   it('carrega o preposto gravado no campo Vendedor', async () => {
     authState.gestor = true;
     await montarEdicao(pedido({ preposto: { uuid: 'prep-1', nome: 'Paula Preposta' } }));
-    expect(screen.getByRole('combobox', { name: 'Vendedor' })).toHaveValue('Paula Preposta · Preposto');
+    expect(screen.getByRole('combobox', { name: 'Vendedor' })).toHaveValue('Paula Preposta · Externo');
   });
 
   it('vendedor (sem escolher vendedor) nunca envia preposto_uuid', async () => {
