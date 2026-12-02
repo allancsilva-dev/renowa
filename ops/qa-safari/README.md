@@ -18,6 +18,7 @@ os dois papéis (PDF do pedido e do SAC).
 cd ops/qa-safari
 ./run.sh inject          # (re)injeta o driver na aba
 ./run.sh phase p5 300    # roda uma fase, com timeout em segundos
+./run.sh vendedores      # testa só a aba Vendedores e limpa os dados auxiliares
 ./run.sh all             # roda a sequência inteira, salvando out/state-<fase>.json
 ./run.sh dump            # grava out/state.json com asserções, erros e tráfego
 ./run.sh reset           # zera o estado acumulado

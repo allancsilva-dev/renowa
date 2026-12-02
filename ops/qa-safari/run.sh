@@ -2,6 +2,7 @@
 # Driver do teste automatizado no Safari.
 #   ./run.sh inject          — (re)injeta qa.js + phases.js na aba do app
 #   ./run.sh phase p0        — roda uma fase e imprime o resultado
+#   ./run.sh vendedores     — testa só Vendedores e limpa os dados auxiliares
 #   ./run.sh dump            — grava o estado acumulado em out/state.json
 #   ./run.sh reset           — zera o estado acumulado
 set -u
@@ -84,6 +85,24 @@ case "${1:-}" in
     fi
     js "localStorage.getItem('__QA_R')"
     ;;
+  vendedores)
+    "$0" reset >/dev/null
+    "$0" inject >/dev/null
+    js "QA.st.vendedoresOnly=true; QA.flush()" >/dev/null
+    print -r -- "── Vendedores"
+    p15_rc=0
+    p15_result="$("$0" phase p15 300)" || p15_rc=$?
+    print -r -- "$p15_result" | tail -c 600
+    "$0" dump >/dev/null
+    print -r -- "── Limpeza dos dados auxiliares"
+    p14_rc=0
+    p14_result="$("$0" phase p14 180)" || p14_rc=$?
+    print -r -- "$p14_result" | tail -c 600
+    "$0" dump >/dev/null
+    summary_rc=0
+    node -e 'const s=require(process.argv[1]); const a=s.asserts.filter(x=>x.name.startsWith("p15:")); const f=s.asserts.filter(x=>!x.pass); const e=s.errors.filter(x=>x.kind==="phase"); console.log(`Vendedores: ${a.filter(x=>x.pass).length}/${a.length}; falhas totais: ${f.length}; erros de fase: ${e.length}`); if(f.length) console.log(f.map(x=>`${x.name}: ${x.detail}`).join("\n")); if(e.length) console.log(e.map(x=>x.msg).join("\n")); process.exitCode=f.length||e.length?1:0;' "$DIR/out/state.json" || summary_rc=$?
+    (( p15_rc == 0 && p14_rc == 0 && summary_rc == 0 ))
+    ;;
   all)
     "$0" reset >/dev/null
     # STAMP é calculado na injeção a partir do estado salvo: sem reinjetar depois
@@ -97,5 +116,5 @@ case "${1:-}" in
       cp "$DIR/out/state.json" "$DIR/out/state-$f.json"
     done
     ;;
-  *) print -r -- "uso: run.sh inject|phase <fase>|all|dump|reset|tab" ;;
+  *) print -r -- "uso: run.sh inject|phase <fase>|vendedores|all|dump|reset|tab" ;;
 esac

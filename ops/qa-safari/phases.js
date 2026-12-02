@@ -1055,16 +1055,31 @@
   function item(itens, re) { return itens.filter(function (b) { return re.test(b.innerText); })[0] || null; }
 
   P.p15 = async function () {
-    if (!st.ids.cliente || !st.ids.fornecedor) return 'sem cliente/fornecedor da rodada';
+    var focado = !!st.vendedoresOnly;
+    if (!st.ids.fornecedor) {
+      var fornFixture = await api('POST', '/fornecedores', { uuid: crypto.randomUUID(), razao_social: S + ' Fornecedor Vendedores' });
+      ok('p15: fornecedor auxiliar criado', fornFixture.status === 201, fornFixture.status + ' ' + fornFixture.text.slice(0, 120));
+      st.ids.fornecedor = dataOf(fornFixture) && dataOf(fornFixture).uuid;
+      Q.flush();
+    }
+    if (!st.ids.cliente) {
+      var clienteFixture = await api('POST', '/clientes', { uuid: crypto.randomUUID(), razao_social: S + ' Cliente Vendedores' });
+      ok('p15: cliente auxiliar criado', clienteFixture.status === 201, clienteFixture.status + ' ' + clienteFixture.text.slice(0, 120));
+      st.ids.cliente = dataOf(clienteFixture) && dataOf(clienteFixture).uuid;
+      Q.flush();
+    }
+    if (!st.ids.cliente || !st.ids.fornecedor) return 'sem cliente/fornecedor auxiliar';
     var me = (await api('GET', '/auth/me')).body;
     var roles = (me && me.data && me.data.roles) || [];
     var admin = roles.some(function (r) { return String(r).toUpperCase() === 'ADMIN'; });
-    ok('p15: usuário da rodada é ADMIN (Editar valor)', admin, JSON.stringify(roles));
+    if (!focado) ok('p15: usuário da rodada é ADMIN (Editar valor)', admin, JSON.stringify(roles));
 
     /* 1. menu lateral: Pedidos acima de Faturamento; Prepostos saiu do menu (virou aba Vendedores do Financeiro) */
-    var nav = all('nav a').map(function (a) { return a.innerText.trim(); }).filter(Boolean);
-    ok('p15: menu tem Pedidos logo acima de Faturamento', nav.indexOf('Faturamento') - nav.indexOf('Pedidos') === 1, nav.join(' > '));
-    ok('p15: menu não tem mais Prepostos', nav.indexOf('Prepostos') < 0, nav.join(' > '));
+    if (!focado) {
+      var nav = all('nav a').map(function (a) { return a.innerText.trim(); }).filter(Boolean);
+      ok('p15: menu tem Pedidos logo acima de Faturamento', nav.indexOf('Faturamento') - nav.indexOf('Pedidos') === 1, nav.join(' > '));
+      ok('p15: menu não tem mais Prepostos', nav.indexOf('Prepostos') < 0, nav.join(' > '));
+    }
 
     /* Data civil de São Paulo: Q.today() é UTC e vira o dia seguinte depois das 21h (backend recusa data futura). */
     var hojeSP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -1214,6 +1229,7 @@
     ok('p15: pedido devolve só uuid+nome do preposto', det.preposto && det.preposto.nome === preposto.nome && det.preposto.documento === undefined && det.preposto.percentual_comissao === undefined, JSON.stringify(det.preposto));
 
     /* 4. faturamento: menu ⋮ com todos os itens, Ver PDF, Editar valor */
+    if (!focado) {
     await screen('/faturamento', 'Faturamento');
     var itens = await abrirMenuDaLinha(det.numero_pedido);
     var nomes = itens.map(function (b) { return b.innerText.trim(); });
@@ -1257,9 +1273,10 @@
       ok('p15: ajuste registra motivo e autor', fd && fd.valor_ajustado_motivo === 'Ajuste QA ' + S && !!(fd.valorAjustadoPor && fd.valorAjustadoPor.nome), fd && JSON.stringify(fd.valorAjustadoPor));
       ok('p15: fila mostra selo "Ajustado"', /ajustado/i.test(Q.bodyText()));
     }
+    }
 
     /* 5. nota → venda do preposto (3% da nota) */
-    var valorNota = admin ? 900 : 1000;
+    var valorNota = admin && !focado ? 900 : 1000;
     var nota = await api('POST', '/faturamento/pedidos/' + ped.uuid + '/notas', { uuid: crypto.randomUUID(), numero_nota: S + '-NF1', valor: valorNota });
     ok('p15: nota registrada', nota.status === 201, nota.status + ' ' + nota.text.slice(0, 160));
     var fdepois = dataOf(await api('GET', '/faturamento/pedidos/' + ped.uuid));
@@ -1405,7 +1422,7 @@
     }
 
     /* 8. cancelar pedido pelo ⋮ (pedido sem nota) */
-    var ped2 = await pedidoExternoLiberado('P2');
+    var ped2 = focado ? null : await pedidoExternoLiberado('P2');
     if (ped2) {
       st.ids.pedidoCancelar = ped2.uuid; Q.flush();
       await screen('/faturamento', 'Faturamento');
