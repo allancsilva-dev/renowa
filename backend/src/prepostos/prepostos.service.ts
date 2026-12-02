@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Preposto } from './entities/preposto.entity';
@@ -32,6 +32,7 @@ export class PrepostosService {
 
   async create(dto: CreatePrepostoDto, tenantId: string): Promise<Preposto> {
     const { uuid, ...rest } = dto;
+    this.assertCadastroCompleto(rest);
     try {
       return await createIdempotente<Preposto>({
         repository: this.prepostoRepo,
@@ -77,6 +78,8 @@ export class PrepostosService {
 
   async update(uuid: string, dto: UpdatePrepostoDto, tenantId: string): Promise<Preposto> {
     const { version, ...patch } = dto;
+    const current = await this.findOne(uuid, tenantId);
+    this.assertCadastroCompleto({ ...current, ...patch });
     if (Object.prototype.hasOwnProperty.call(patch, 'documento')) {
       await this.assertDocumentoLivre(patch.documento, tenantId, uuid);
     }
@@ -141,5 +144,14 @@ export class PrepostosService {
       .andWhere('p.documento = :documento', { documento });
     if (excludeUuid) qb.andWhere('p.uuid <> :excludeUuid', { excludeUuid });
     if (await qb.getExists()) throw new ConflictException(DOCUMENTO_DUPLICADO);
+  }
+
+  private assertCadastroCompleto(values: { documento?: string | null; telefone?: string | null; email?: string | null }): void {
+    if (!values.documento) throw new BadRequestException('Informe um CPF ou CNPJ válido.');
+    const telefone = values.telefone?.replace(/\D/g, '') ?? '';
+    if (values.telefone && ![10, 11].includes(telefone.length)) {
+      throw new BadRequestException('Telefone deve ter DDD e 10 ou 11 dígitos.');
+    }
+    if (!telefone && !values.email) throw new BadRequestException('Informe telefone ou e-mail para contato.');
   }
 }

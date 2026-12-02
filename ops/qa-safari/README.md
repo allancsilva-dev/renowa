@@ -8,7 +8,7 @@ os dois papéis (PDF do pedido e do SAC).
 ## Requisitos
 
 1. App rodando (skill `run-app`): Postgres `7102`, backend `7100`, frontend `7101`.
-2. Safari com **uma aba logada** no app na **janela 1**. O driver acha a aba pela URL.
+2. Safari com uma aba logada no app. O driver procura a URL em todas as janelas.
 3. Safari → Desenvolvedor → **Permitir JavaScript de Apple Events** habilitado.
 4. `pdftotext`/`pdfimages` (poppler) para conferir o conteúdo dos PDFs baixados.
 
@@ -18,6 +18,7 @@ os dois papéis (PDF do pedido e do SAC).
 cd ops/qa-safari
 ./run.sh inject          # (re)injeta o driver na aba
 ./run.sh phase p5 300    # roda uma fase, com timeout em segundos
+./run.sh vendedores      # testa só a aba Vendedores e limpa os dados auxiliares
 ./run.sh all             # roda a sequência inteira, salvando out/state-<fase>.json
 ./run.sh dump            # grava out/state.json com asserções, erros e tráfego
 ./run.sh reset           # zera o estado acumulado
@@ -50,6 +51,7 @@ jq -r '[.net[]|select(.status>=400)]|group_by(.u)[]|"\(length)x \(.[0].u) → \(
 | `p12` | varredura de todas as telas + preenchimento de filtros |
 | `p13` | abas e modais do Financeiro; aba Comissão: colunas, ordenação por Data NF, ano pela metade recusado, pagar e estornar pelo menu ⋮ (depende da comissão da `p9`) |
 | `p14` | limpeza (notas → pedidos → cadastros) |
+| `p15` | vendedores externos, comissão, pagamento, estorno e ações do faturamento |
 
 ## Armadilhas que o driver já contorna
 

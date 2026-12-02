@@ -85,17 +85,14 @@ export function filterLocalOptions(
 export const PREPOSTO_OPTION_PREFIX = 'preposto:';
 
 export function prepostoOptionLabel(nome: string): string {
-  return `${nome} · Preposto`;
+  return `${nome} · Externo`;
 }
 
 export function sellerOptionsFetcher(users: AsyncComboboxOption[], includePrepostos: boolean) {
   return async (search: string, page: number): Promise<AsyncComboboxFetchResult> => {
     const local = filterLocalOptions(users, search, page);
     if (!includePrepostos) return local;
-    // Sem permissão de ver prepostos (ou falha transitória), o campo continua
-    // servindo para escolher usuário.
-    const result = await fetchPrepostos({ search: search.trim() || undefined, page, limit: PAGE_SIZE }).catch(() => null);
-    if (!result) return local;
+    const result = await fetchPrepostos({ search: search.trim() || undefined, page, limit: PAGE_SIZE });
     return {
       options: [
         ...local.options,

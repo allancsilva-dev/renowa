@@ -21,6 +21,7 @@ import { ConcurrentModificationException } from '../common/errors/concurrent-mod
 import { decimal, money } from '../common/decimal/decimal';
 import { applySearch } from '../common/persistence/search-filter';
 import { isVendorOnly, vendorOwnershipWhere } from './order-ownership';
+import { hasRoleName } from '../common/authorization/roles';
 import { orderValorEfetivo } from './order-valor';
 
 type ReferenceTable = 'clientes' | 'usuarios' | 'fornecedores' | 'transportadoras' | 'produtos' | 'prepostos';
@@ -100,7 +101,8 @@ export class OrdersService {
   ) {
     const tenantId = user.tenantId;
     const vendorOnly = this.isVendorOnly(user);
-    if (vendorOnly && dto.preposto_uuid !== undefined) {
+    const canChoosePreposto = hasRoleName(user, 'ADMIN') || hasRoleName(user, 'GESTAO');
+    if (!canChoosePreposto && dto.preposto_uuid !== undefined) {
       throw new ForbiddenException('Somente administrador ou gestão definem o preposto do pedido.');
     }
     if (!vendorOnly && dto.vendedor_uuid && dto.preposto_uuid) {
@@ -110,7 +112,7 @@ export class OrdersService {
     return {
       cliente_id: await this.resolveUuid(manager, 'clientes', dto.cliente_uuid, tenantId, true),
       vendedor_id: await this.resolveUuid(manager, 'usuarios', vendedorUuid, tenantId, vendorOnly),
-      preposto_id: vendorOnly
+      preposto_id: !canChoosePreposto
         ? currentPrepostoId
         : await this.resolveUuid(manager, 'prepostos', dto.preposto_uuid, tenantId),
       fornecedor_id: await this.resolveUuid(manager, 'fornecedores', dto.fornecedor_uuid, tenantId, true),
@@ -538,6 +540,7 @@ export class OrdersService {
 
   async findOne(uuid: string, user: RequestUser): Promise<Order> {
     const qb = this.orderRepo.createQueryBuilder('o')
+      .withDeleted()
       .leftJoinAndSelect('o.cliente', 'cliente')
       .leftJoinAndSelect('cliente.transportadora', 'clienteTransportadora')
       .leftJoinAndSelect('o.transportadora', 'transportadora')

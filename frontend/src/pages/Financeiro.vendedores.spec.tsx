@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import Financeiro from './Financeiro';
 
 const mocks = vi.hoisted(() => ({
-  get: vi.fn(), vendas: vi.fn(), vendedores: vi.fn(), percentual: vi.fn(), pagamento: vi.fn(),
+  get: vi.fn(), vendas: vi.fn(), vendedores: vi.fn(), percentual: vi.fn(), pagamento: vi.fn(), prepostos: vi.fn(),
   permissions: new Set<string>(),
 }));
 
@@ -15,6 +15,7 @@ vi.mock('@/services/prepostos.service', () => ({
   fetchVendedoresOpcoes: (...args: unknown[]) => mocks.vendedores(...args),
   alterarPercentualVenda: (...args: unknown[]) => mocks.percentual(...args),
   registrarPagamentoVenda: (...args: unknown[]) => mocks.pagamento(...args),
+  fetchPrepostos: (...args: unknown[]) => mocks.prepostos(...args),
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: (slug: string) => mocks.permissions.has(slug) }) }));
 vi.mock('@/components/Can', () => ({ Can: ({ children }: { children: React.ReactNode }) => children }));
@@ -57,12 +58,25 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); });
   mocks.get.mockResolvedValue({ data: { data: [], meta: { total: 0, page: 1, limit: 100, totalPages: 0 } } });
   mocks.vendedores.mockResolvedValue([{ tipo: 'usuario', uuid: 'p1', nome: 'Paula' }]);
+  mocks.prepostos.mockResolvedValue({ data: [], meta: { total: 0, page: 1, limit: 20, totalPages: 0 } });
   mocks.percentual.mockResolvedValue({});
   mocks.pagamento.mockResolvedValue({});
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); mocks.permissions.clear(); window.history.replaceState(null, '', '/'); });
 
 describe('Financeiro — aba Vendedores', () => {
+  it('abre cadastro por URL e não mostra a visão sem permissão de prepostos', async () => {
+    window.history.replaceState(null, '', '/financeiro?aba=vendedores&visao=cadastro');
+    render(<Financeiro />);
+    await waitFor(() => expect(mocks.prepostos).toHaveBeenCalled());
+    expect(screen.getByRole('tab', { name: 'Cadastro de externos' })).toHaveAttribute('aria-selected', 'true');
+    cleanup();
+    mocks.permissions.delete('prepostos.ver');
+    mocks.prepostos.mockClear();
+    render(<Financeiro />);
+    expect(screen.queryByRole('tab', { name: 'Cadastro de externos' })).not.toBeInTheDocument();
+    expect(mocks.prepostos).not.toHaveBeenCalled();
+  });
   it('fica logo depois de Comissão para quem pode ver o Financeiro', () => {
     const { unmount } = render(<Financeiro />);
     const abas = screen.getAllByRole('button').map((b) => b.textContent?.trim());

@@ -35,7 +35,7 @@ function formatPercent(value: string | number): string {
   return `${Number(value).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%`;
 }
 
-/** Cadastro de vendedores (prepostos), dentro da aba Vendedores do Financeiro. */
+/** Cadastro de vendedores externos, dentro da aba Vendedores do Financeiro. */
 export default function PrepostosCadastro() {
   const { hasPermission } = useAuth();
   const [search, setSearch] = useState('');
@@ -93,8 +93,17 @@ export default function PrepostosCadastro() {
     const documento = form.documento.replace(/\D/g, '');
     const percentual = Number(form.percentual_comissao.replace(',', '.'));
     if (nome.length < 2) { setFormError('Informe o nome do vendedor.'); return; }
-    if (documento && documento.length !== 11 && documento.length !== 14) {
-      setFormError('CPF deve ter 11 dígitos e CNPJ 14.');
+    if (!documento || (documento.length !== 11 && documento.length !== 14)) {
+      setFormError('Informe um CPF com 11 dígitos ou CNPJ com 14 dígitos.');
+      return;
+    }
+    const telefone = form.telefone.replace(/\D/g, '');
+    if (form.telefone && ![10, 11].includes(telefone.length)) {
+      setFormError('Informe um telefone com DDD válido.');
+      return;
+    }
+    if (!telefone && !form.email.trim()) {
+      setFormError('Informe telefone ou e-mail para contato.');
       return;
     }
     if (!Number.isFinite(percentual) || percentual < 0 || percentual > 100) {
@@ -106,7 +115,7 @@ export default function PrepostosCadastro() {
     try {
       const payload = {
         nome,
-        documento: documento || null,
+        documento,
         telefone: form.telefone.trim() || null,
         email: form.email.trim() || null,
         endereco_completo: form.endereco_completo.trim() || null,
@@ -167,8 +176,9 @@ export default function PrepostosCadastro() {
           <Search className='absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400' aria-hidden='true' />
           <input
             type='search'
-            aria-label='Buscar vendedores'
-            placeholder='Nome, CPF/CNPJ, telefone ou e-mail'
+            name='busca_vendedor_externo'
+            aria-label='Buscar vendedores externos'
+            placeholder='Nome, CPF/CNPJ, telefone ou e-mail…'
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             className='w-full rounded-lg border bg-white py-2 pl-9 pr-4 text-sm outline-none focus:ring-2 focus:ring-primary/40'
@@ -181,7 +191,7 @@ export default function PrepostosCadastro() {
             className='flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-800 transition-colors'
           >
             <Plus className='h-4 w-4' />
-            Novo Vendedor
+            Novo Vendedor Externo
           </button>
         </Can>
       </div>
@@ -198,13 +208,13 @@ export default function PrepostosCadastro() {
         onRetry={reload}
         meta={meta ?? undefined}
         onPageChange={goToPage}
-        emptyTitle={debouncedSearch ? 'Nenhum vendedor encontrado' : 'Nenhum vendedor cadastrado'}
-        emptyDescription={debouncedSearch ? undefined : 'Vendedores cadastrados aparecem no campo Vendedor do pedido.'}
+        emptyTitle={debouncedSearch ? 'Nenhum vendedor externo encontrado' : 'Nenhum vendedor externo cadastrado'}
+        emptyDescription={debouncedSearch ? undefined : 'Cadastre um vendedor externo para selecioná-lo em pedidos.'}
       />
 
       {viewing && (
         <DetailDialog
-          title='Vendedor'
+          title='Vendedor externo'
           onClose={() => setViewing(null)}
           fields={[
             { label: 'Nome', value: viewing.nome },
@@ -229,7 +239,7 @@ export default function PrepostosCadastro() {
       )}
 
       {deleting && (
-        <Dialog open title='Excluir vendedor' onClose={() => setDeleting(null)} className='max-w-md'>
+        <Dialog open title='Excluir vendedor externo' onClose={() => setDeleting(null)} className='max-w-md'>
           <div className='space-y-4'>
             <p className='text-sm text-slate-700'>
               Excluir <strong>{deleting.nome}</strong>? Ele deixa de aparecer no campo Vendedor. O histórico de vendas é mantido.
@@ -247,19 +257,19 @@ export default function PrepostosCadastro() {
       )}
 
       {isOpen && (
-        <Dialog open title={editing ? 'Editar Vendedor' : 'Novo Vendedor'} onClose={() => setIsOpen(false)} className='max-w-md'>
+        <Dialog open title={editing ? 'Editar vendedor externo' : 'Novo vendedor externo'} onClose={() => setIsOpen(false)} className='max-w-md'>
           <form onSubmit={handleSubmit} className='space-y-4'>
             {formError && (
-              <div role='alert' className='rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700'>{formError}</div>
+              <div role='alert' aria-live='polite' className='rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700'>{formError}</div>
             )}
             <div className='flex flex-col gap-1'>
               <label htmlFor='preposto-nome' className={labelClass}>Nome <span className='text-red-500'>*</span></label>
-              <input id='preposto-nome' name='nome' value={form.nome} onChange={handleChange} required maxLength={200} className={inputClass} />
+              <input id='preposto-nome' name='nome' value={form.nome} onChange={handleChange} required maxLength={200} autoComplete='off' className={inputClass} />
             </div>
             <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
               <div className='flex flex-col gap-1'>
                 <label htmlFor='preposto-documento' className={labelClass}>CPF/CNPJ</label>
-                <input id='preposto-documento' name='documento' value={form.documento} onChange={handleChange} inputMode='numeric' placeholder='000.000.000-00' className={inputClass} />
+                <input id='preposto-documento' name='documento' value={form.documento} onChange={handleChange} required inputMode='numeric' autoComplete='off' placeholder='000.000.000-00' className={inputClass} />
               </div>
               <div className='flex flex-col gap-1'>
                 <label htmlFor='preposto-percentual' className={labelClass}>% Comissão <span className='text-red-500'>*</span></label>
@@ -286,11 +296,11 @@ export default function PrepostosCadastro() {
             <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
               <div className='flex flex-col gap-1'>
                 <label htmlFor='preposto-telefone' className={labelClass}>Telefone</label>
-                <input id='preposto-telefone' name='telefone' value={form.telefone} onChange={handleChange} inputMode='numeric' placeholder='(00) 00000-0000' className={inputClass} />
+                <input id='preposto-telefone' name='telefone' type='tel' value={form.telefone} onChange={handleChange} inputMode='tel' autoComplete='off' placeholder='(00) 00000-0000' className={inputClass} />
               </div>
               <div className='flex flex-col gap-1'>
                 <label htmlFor='preposto-email' className={labelClass}>E-mail</label>
-                <input id='preposto-email' name='email' type='email' value={form.email} onChange={handleChange} maxLength={200} className={inputClass} />
+                <input id='preposto-email' name='email' type='email' value={form.email} onChange={handleChange} maxLength={200} autoComplete='off' spellCheck={false} className={inputClass} />
               </div>
             </div>
             <div className='flex flex-col gap-1'>

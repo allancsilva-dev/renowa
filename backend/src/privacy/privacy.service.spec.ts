@@ -25,7 +25,7 @@ describe('PrivacyService.execute — ERASURE', () => {
   /** Só o que importa para comparar SQL: espaços colapsados. */
   const normalizar = (sql: string) => sql.replace(/\s+/g, ' ').trim();
 
-  function subject(subjectType: 'CLIENT' | 'USER', resultados: unknown[][]) {
+  function subject(subjectType: 'CLIENT' | 'USER' | 'PREPOSTO', resultados: unknown[][]) {
     const query = jest.fn().mockImplementation(() => Promise.resolve(resultados.shift() ?? []));
     const request = {
       request_uuid: 'aaaaaaaa-0000-0000-0000-000000000000',
@@ -177,6 +177,28 @@ describe('PrivacyService.execute — ERASURE', () => {
       expect(request.result).toMatchObject({ strategy: 'ANONYMIZED_WITH_RELATIONS_RETAINED' });
       expect((request.result as { fieldsRemoved: number }).fieldsRemoved).toBeGreaterThan(0);
     });
+  });
+
+  it('anonimiza representante e a descrição financeira ligada, mantendo os valores', async () => {
+    const ctx = subject('PREPOSTO', [[{ id: 9 }]]);
+    await ctx.service.execute(ctx.request.request_uuid, user);
+    const cadastro = comandos(ctx.query).find((c) => c.tabela === 'prepostos');
+    const movimento = comandos(ctx.query).find((c) => c.tabela === 'financeiro_movimentacao');
+    expect(cadastro?.sql).toContain('nome = $3');
+    for (const field of ['documento', 'telefone', 'email', 'endereco_completo']) expect(cadastro?.sql).toContain(`${field} = NULL`);
+    expect(cadastro?.sql).toContain('deleted_at = COALESCE(deleted_at, clock_timestamp())');
+    expect(movimento?.sql).toContain("descricao = 'Comissão de vendedor externo – dados removidos'");
+    expect(movimento?.sql).toContain('preposto_id = $2');
+    expect(ctx.audit.record).toHaveBeenCalledWith(expect.objectContaining({ resourceType: 'preposto' }), expect.anything());
+  });
+
+  it('exporta somente os dados do representante no tenant do operador', async () => {
+    const ctx = subject('PREPOSTO', [[{ uuid: SUBJECT, nome: 'Representante', documento: '52998224725' }]]);
+    ctx.request.request_type = 'EXPORT';
+    const result = await ctx.service.execute(ctx.request.request_uuid, user);
+    expect(ctx.query).toHaveBeenCalledWith(expect.stringContaining('FROM prepostos WHERE tenant_id = $1 AND uuid = $2'), ['tenant-1', SUBJECT]);
+    expect(result).toEqual(expect.objectContaining({ exportData: { uuid: SUBJECT, nome: 'Representante', documento: '52998224725' } }));
+    expect(ctx.request.result).not.toHaveProperty('exportData');
   });
 
   describe('titular USER', () => {

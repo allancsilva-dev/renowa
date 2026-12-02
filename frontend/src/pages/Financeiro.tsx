@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom';
 import type { PaginatedResponse } from '@/types';
 import { AsyncCombobox, type AsyncComboboxFetchResult } from '@/components/ui/AsyncCombobox';
 import { filterLocalOptions } from '@/lib/relationOptions';
+import PrepostosCadastro from '@/pages/prepostos/PrepostosCadastro';
 import EmptyState from '@/components/feedback/EmptyState';
 import { RowMenu, type RowMenuItem } from '@/components/tables/RowMenu';
 import { hojeLocal, isDataCompleta } from '@/lib/date';
@@ -1306,9 +1307,32 @@ function VendedoresComissoes() {
   );
 }
 
-/** Aba Vendedores: pagamentos derivados do vendedor escolhido no pedido. */
+/** Comissões e cadastro compartilham a aba, sem misturar operações financeiras com dados pessoais. */
 function Vendedores() {
-  return <VendedoresComissoes />;
+  const { hasPermission } = useAuth();
+  const podeVerCadastro = hasPermission('prepostos.ver');
+  const [visao, setVisao] = useState<'comissoes' | 'cadastro'>(() =>
+    podeVerCadastro && new URLSearchParams(window.location.search).get('visao') === 'cadastro' ? 'cadastro' : 'comissoes');
+
+  function escolherVisao(nova: 'comissoes' | 'cadastro') {
+    setVisao(nova);
+    const url = new URL(window.location.href);
+    url.searchParams.set('aba', 'vendedores');
+    if (nova === 'cadastro') url.searchParams.set('visao', 'cadastro');
+    else url.searchParams.delete('visao');
+    window.history.replaceState(window.history.state, '', url);
+  }
+
+  return <section className='space-y-5' aria-label='Vendedores'>
+    {podeVerCadastro && <div role='tablist' aria-label='Visões de vendedores' className='flex gap-2 border-b border-slate-200'>
+      {(['comissoes', 'cadastro'] as const).map((item) => <button
+        key={item} type='button' role='tab' aria-selected={visao === item}
+        onClick={() => escolherVisao(item)}
+        className={`min-h-11 border-b-2 px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${visao === item ? 'border-primary text-primary' : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'}`}
+      >{item === 'comissoes' ? 'Comissões' : 'Cadastro de externos'}</button>)}
+    </div>}
+    {visao === 'cadastro' && podeVerCadastro ? <PrepostosCadastro /> : <VendedoresComissoes />}
+  </section>;
 }
 
 // ─── Tab: Parceiros ───────────────────────────────────────────────────────────
@@ -1846,6 +1870,14 @@ export default function Financeiro() {
   const abaAtivaRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => { abaAtivaRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab]);
 
+  function escolherAba(nova: Tab) {
+    setTab(nova);
+    const url = new URL(window.location.href);
+    url.searchParams.set('aba', nova);
+    if (nova !== 'vendedores') url.searchParams.delete('visao');
+    window.history.replaceState(window.history.state, '', url);
+  }
+
   return (
     <div className='space-y-5'>
       {/* Tabs navigation */}
@@ -1855,7 +1887,7 @@ export default function Financeiro() {
             key={t.id}
             ref={tab === t.id ? abaAtivaRef : undefined}
             aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => setTab(t.id)}
+            onClick={() => escolherAba(t.id)}
             className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
               tab === t.id
                 ? 'border-primary text-primary'

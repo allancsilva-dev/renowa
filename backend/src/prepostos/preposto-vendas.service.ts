@@ -80,6 +80,8 @@ export class PrepostoVendasService {
     const { page = 1, limit = 20 } = dto;
 
     const qb = this.vendaRepo.createQueryBuilder('v')
+      // Histórico de comissão continua visível depois da anonimização do preposto.
+      .withDeleted()
       .leftJoin('v.preposto', 'preposto')
       .leftJoin('v.vendedor', 'vendedor')
       .innerJoin('v.pedido', 'pedido')
@@ -190,7 +192,7 @@ export class PrepostoVendasService {
    *   pedido oferece como vendedor). Desativado só aparece se ainda tiver
    *   comissão, para poder ser pago. Soft-deletado não aparece: `list()` filtra
    *   por `vendedor.uuid` num join que já os exclui.
-   * - Preposto: só o legado que tem comissão.
+   * - Preposto: todo cadastro ativo, inclusive antes da primeira comissão.
    * - Expõe apenas uuid e nome (sem e-mail ou papel).
    */
   async opcoes(tenantId: string, dto: OpcoesVendedoresDto): Promise<VendedorOpcao[]> {
@@ -206,9 +208,7 @@ export class PrepostoVendasService {
     const prepostosQb = this.dataSource.getRepository(Preposto).createQueryBuilder('p')
       .select(['p.uuid AS uuid', 'p.nome AS nome'])
       .where('p.tenant_id = :tenantId', { tenantId })
-      .andWhere(`EXISTS (
-        SELECT 1 FROM preposto_comissoes pc
-         WHERE pc.tenant_id = p.tenant_id AND pc.preposto_id = p.id AND pc.deleted_at IS NULL)`);
+      .andWhere('p.deleted_at IS NULL');
     applySearch(prepostosQb, dto.search, { text: ['p.nome'] });
 
     const [usuarios, prepostos] = await Promise.all([

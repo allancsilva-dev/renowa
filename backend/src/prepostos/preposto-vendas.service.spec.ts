@@ -156,7 +156,7 @@ describe('PrepostoVendasService — percentual', () => {
 describe('PrepostoVendasService — listagem', () => {
   function listSubject() {
     const qb: any = {};
-    for (const m of ['innerJoin', 'leftJoin', 'where', 'andWhere', 'select', 'addSelect', 'orderBy', 'addOrderBy', 'offset', 'limit', 'distinct']) {
+    for (const m of ['innerJoin', 'leftJoin', 'where', 'andWhere', 'select', 'addSelect', 'orderBy', 'addOrderBy', 'offset', 'limit', 'distinct', 'withDeleted']) {
       qb[m] = jest.fn().mockReturnValue(qb);
     }
     const clones: any[] = [];
@@ -260,8 +260,8 @@ describe('PrepostoVendasService — listagem', () => {
     expect(usuariosQb.innerJoin).toHaveBeenCalledWith(expect.anything(), 'lu', expect.stringContaining('lu.tenantId = u.tenant_id'));
     // Ativo, ou desativado que ainda tem comissão a receber.
     expect(usuariosQb.andWhere).toHaveBeenCalledWith(expect.stringMatching(/u\.is_active = true AND lu\.active = true\) OR EXISTS[\s\S]*vc\.vendedor_id = u\.id/));
-    // Preposto só entra se tiver comissão.
-    expect(prepostosQb.andWhere).toHaveBeenCalledWith(expect.stringMatching(/EXISTS[\s\S]*pc\.preposto_id = p\.id/));
+    // Cadastro ativo aparece mesmo antes da primeira comissão.
+    expect(prepostosQb.andWhere).toHaveBeenCalledWith('p.deleted_at IS NULL');
     // Sem termo, sem filtro de busca; nada de período/status.
     expect(usuariosQb.andWhere).toHaveBeenCalledTimes(1);
     expect(prepostosQb.andWhere).toHaveBeenCalledTimes(1);

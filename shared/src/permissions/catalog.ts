@@ -146,8 +146,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Readonly<Record<string, readonly Permissi
     PermissionSlug.FinanceiroVer, PermissionSlug.FinanceiroEditar,
     PermissionSlug.PedidosVer, PermissionSlug.PedidosLiberar,
     PermissionSlug.FaturamentoVer, PermissionSlug.FaturamentoEditar,
-    // Só leitura: paga comissão de preposto com financeiro.editar (0050).
-    PermissionSlug.PrepostosVer,
+    PermissionSlug.PrepostosVer, PermissionSlug.PrepostosCriar, PermissionSlug.PrepostosEditar,
   ],
 };
 

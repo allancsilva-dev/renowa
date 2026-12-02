@@ -32,11 +32,10 @@ Ao criar tabela nova com `tenant_id`, classifique-a. O teste vai cobrar.
 
 ### Limite conhecido
 
-`parceiros_comerciais.nome_parceiro` é nome de pessoa física de um **terceiro**, que
-não é `CLIENT` nem `USER`. O `lgpd_requests_subject_type_check` só aceita esses dois
-tipos, então esse dado não tem tipo de titular nem caminho de solicitação. Está
-declarado em `TABELAS_SEM_PII` com essa ressalva explícita, não como isenção. Ver
-PROB-0076.
+`parceiros_comerciais.nome_parceiro` é nome de pessoa física de um **terceiro** sem
+caminho próprio de solicitação. Está declarado em `TABELAS_SEM_PII` com essa
+ressalva explícita, não como isenção. Ver PROB-0076. Representantes externos
+(`prepostos`) têm tipo `PREPOSTO` e fluxo próprio de exportação e anonimização.
 
 ## ADR-001 — Audit log append-only
 

@@ -87,7 +87,12 @@
   }
 
   /* ---------- utilidades ---------- */
-  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  /* `localStorage.__QA_SLOW = '4'` multiplica as pausas: modo de demonstração,
+     para alguém acompanhar a fase na tela. Sem a chave, velocidade normal. */
+  var sleep = function (ms) {
+    var f = Number(localStorage.getItem('__QA_SLOW')) || 1;
+    return new Promise(function (r) { setTimeout(r, ms * f); });
+  };
 
   async function waitFor(fn, ms, step) {
     ms = ms || 10000; step = step || 100;

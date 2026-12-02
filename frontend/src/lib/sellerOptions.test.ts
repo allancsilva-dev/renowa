@@ -20,16 +20,15 @@ describe('campo Vendedor: usuários + prepostos', () => {
     expect(result.options).toEqual([{ value: 'u1', label: 'Ana' }]);
   });
 
-  it('falha ao buscar prepostos mantém os usuários', async () => {
+  it('falha ao buscar externos é mostrada em vez de ocultar cadastros', async () => {
     fetchPrepostos.mockRejectedValueOnce(new Error('403'));
-    const result = await sellerOptionsFetcher([{ value: 'u1', label: 'Ana' }], true)('an', 1);
-    expect(result.options.map((o) => o.value)).toEqual(['u1']);
+    await expect(sellerOptionsFetcher([{ value: 'u1', label: 'Ana' }], true)('an', 1)).rejects.toThrow('403');
   });
 
   it('acrescenta prepostos com prefixo e rótulo próprio', async () => {
     fetchPrepostos.mockResolvedValueOnce({ data: [{ uuid: 'p1', nome: 'Paula' }], meta: { page: 1, totalPages: 2 } });
     const result = await sellerOptionsFetcher([], true)(' pa ', 1);
     expect(fetchPrepostos).toHaveBeenLastCalledWith({ search: 'pa', page: 1, limit: 20 });
-    expect(result).toEqual({ options: [{ value: 'preposto:p1', label: 'Paula · Preposto' }], hasMore: true });
+    expect(result).toEqual({ options: [{ value: 'preposto:p1', label: 'Paula · Externo' }], hasMore: true });
   });
 });
