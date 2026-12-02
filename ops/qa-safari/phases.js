@@ -1093,7 +1093,15 @@
     Q.nativeSet(root.querySelector('#preposto-nome'), S + ' Preposto');
     Q.nativeSet(root.querySelector('#preposto-documento'), Q.cnpj('11' + S.replace(/\D/g, '') + '0002'));
     Q.nativeSet(root.querySelector('#preposto-percentual'), '3');
+    var semContato = await Q.submitForm(root, /^Salvar$/);
+    await sleep(250); await settle();
+    ok('p15: cadastro exige telefone ou e-mail', semContato.ok && /Informe telefone ou e-mail/.test(Q.bodyText()));
     Q.nativeSet(root.querySelector('#preposto-email'), 'qa.' + S.toLowerCase() + '@exemplo.com');
+    Q.nativeSet(root.querySelector('#preposto-documento'), '123');
+    var docInvalido = await Q.submitForm(root, /^Salvar$/);
+    await sleep(250); await settle();
+    ok('p15: cadastro recusa CPF/CNPJ incompleto', docInvalido.ok && /CPF com 11 dígitos ou CNPJ com 14 dígitos/.test(Q.bodyText()));
+    Q.nativeSet(root.querySelector('#preposto-documento'), Q.cnpj('11' + S.replace(/\D/g, '') + '0002'));
     var s = await Q.submitForm(root, /^Salvar$/);
     ok('p15: salvar preposto clicou', s.ok, s.why || '');
     await sleep(800); await settle();
@@ -1103,6 +1111,39 @@
     ok('p15: preposto aparece na lista', Q.bodyText().indexOf(S + ' Preposto') >= 0);
     if (!preposto) return 'sem preposto';
     st.ids.preposto = preposto.uuid; Q.flush();
+
+    var buscaCadastro = document.querySelector('input[aria-label="Buscar vendedores externos"]');
+    if (buscaCadastro) Q.nativeSet(buscaCadastro, S + ' Preposto');
+    await sleep(850); await settle();
+    ok('p15: busca por nome encontra vendedor externo', Q.bodyText().indexOf(S + ' Preposto') >= 0);
+    var acoesCadastro = document.querySelector('button[aria-label="Ações de ' + S + ' Preposto"]');
+    if (acoesCadastro) { acoesCadastro.click(); await sleep(250); }
+    var verCadastro = item(all('[role=menu] [role=menuitem]').filter(Q.vis), /^Ver$/);
+    ok('p15: menu do cadastro tem Ver', !!verCadastro);
+    if (verCadastro) {
+      verCadastro.click(); await sleep(250);
+      var detalheCadastro = Q.dlg();
+      ok('p15: detalhe mostra CPF/CNPJ e e-mail', !!detalheCadastro && detalheCadastro.innerText.indexOf(preposto.email) >= 0 && /CPF\/CNPJ/.test(detalheCadastro.innerText));
+      var editarCadastro = btn(/^Editar$/, detalheCadastro || document);
+      if (editarCadastro) editarCadastro.click();
+    }
+    var formEdicao = await waitFor(function () { var d = Q.dlg(); return d && d.querySelector('#preposto-telefone') ? d : null; }, 5000);
+    ok('p15: formulário de edição abriu', !!formEdicao);
+    if (formEdicao) {
+      Q.nativeSet(formEdicao.querySelector('#preposto-telefone'), '11988887777');
+      Q.nativeSet(formEdicao.querySelector('#preposto-endereco'), 'Rua QA ' + S + ', 10');
+      var salvouEdicao = await Q.submitForm(formEdicao, /^Salvar$/);
+      ok('p15: edição do vendedor enviada', salvouEdicao.ok, salvouEdicao.why || '');
+      await sleep(600); await settle();
+      preposto = dataOf(await api('GET', '/prepostos/' + preposto.uuid)) || preposto;
+      ok('p15: telefone e endereço persistiram', preposto.telefone && preposto.telefone.replace(/\D/g, '') === '11988887777' && preposto.endereco_completo === 'Rua QA ' + S + ', 10');
+    }
+    if (buscaCadastro) {
+      Q.nativeSet(buscaCadastro, preposto.documento);
+      await sleep(850); await settle();
+      ok('p15: busca por CPF/CNPJ encontra vendedor externo', Q.bodyText().indexOf(S + ' Preposto') >= 0);
+      Q.nativeSet(buscaCadastro, ''); await sleep(600); await settle();
+    }
 
     /* 3. pedido com preposto: tela de edição mostra no campo Vendedor */
     var ped = await pedidoExternoLiberado('P1', { preposto_uuid: preposto.uuid });
