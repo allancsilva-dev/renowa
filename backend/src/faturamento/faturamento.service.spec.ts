@@ -588,6 +588,22 @@ describe('FaturamentoService — venda do preposto', () => {
     }));
   });
 
+  it('nota de pedido com usuário sem percentual cadastrado cria comissão zero', async () => {
+    const order = buildOrder({ vendedor_id: 8, preposto_id: null } as Partial<Order>);
+    const repos = {
+      ...buildRepos({ order, notaSumAfter: '40.00' }),
+      vendaPrepostoRepo: vendaRepo(),
+      userRepo: { findOne: jest.fn().mockResolvedValue({ id: 8, percentual_comissao: null }) },
+    };
+    const service = buildService(repos);
+
+    await service.registrarNota(pedidoUuid, { uuid: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', numero_nota: 'NF-9', valor: 40 } as any, tenantId);
+
+    expect(repos.vendaPrepostoRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+      vendedor_id: 8, perc_comissao: '0.00', valor_comissao: '0.00',
+    }));
+  });
+
   it('editar nota recalcula venda pendente com o % gravado na venda', async () => {
     const nota = { id: 5, uuid: 'nota-1', pedido_id: 1, tenant_id: tenantId, version: 1, valor: '40.00', numero_nota: 'NF-9', created_at: new Date() };
     const repos = { ...buildRepos({ order: buildOrder(), notaSumAfter: '50.00', existingNota: nota }), vendaPrepostoRepo: vendaRepo({ id: 3, status: 'pendente', perc_comissao: '10.00' }) };
