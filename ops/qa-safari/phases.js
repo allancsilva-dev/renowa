@@ -1141,8 +1141,69 @@
     if (buscaCadastro) {
       Q.nativeSet(buscaCadastro, preposto.documento);
       await sleep(850); await settle();
-      ok('p15: busca por CPF/CNPJ encontra vendedor externo', Q.bodyText().indexOf(S + ' Preposto') >= 0);
+      ok('p15: busca por CPF/CNPJ encontra vendedor externo', !!document.querySelector('button[aria-label="Ações de ' + S + ' Preposto"]'));
+      Q.nativeSet(buscaCadastro, preposto.telefone);
+      await sleep(850); await settle();
+      ok('p15: busca por telefone encontra vendedor externo', !!document.querySelector('button[aria-label="Ações de ' + S + ' Preposto"]'));
+      Q.nativeSet(buscaCadastro, preposto.email);
+      await sleep(850); await settle();
+      ok('p15: busca por e-mail encontra vendedor externo', !!document.querySelector('button[aria-label="Ações de ' + S + ' Preposto"]'));
       Q.nativeSet(buscaCadastro, ''); await sleep(600); await settle();
+    }
+
+    /* CPF com telefone como único contato, duplicidade e exclusão pela tela. */
+    var baseCpf = ('529' + S.replace(/\D/g, '')).slice(0, 9);
+    function digitoCpf(base, pesoInicial) {
+      var soma = 0;
+      for (var di = 0; di < base.length; di++) soma += Number(base[di]) * (pesoInicial - di);
+      var resto = (soma * 10) % 11;
+      return String(resto === 10 ? 0 : resto);
+    }
+    var cpf = baseCpf + digitoCpf(baseCpf, 10);
+    cpf += digitoCpf(cpf, 11);
+    novo = btn(/Novo Vendedor/i); if (novo) novo.click();
+    var dlgCpf = await waitFor(function () { return Q.dlg(); }, 5000);
+    ok('p15: formulário de novo vendedor reabre', !!dlgCpf);
+    if (dlgCpf) {
+      Q.nativeSet(dlgCpf.querySelector('#preposto-nome'), S + ' CPF');
+      Q.nativeSet(dlgCpf.querySelector('#preposto-documento'), cpf);
+      Q.nativeSet(dlgCpf.querySelector('#preposto-telefone'), '11977776666');
+      Q.nativeSet(dlgCpf.querySelector('#preposto-percentual'), '2');
+      var cpfSalvo = await Q.submitForm(dlgCpf, /^Salvar$/);
+      ok('p15: CPF e telefone sem e-mail enviados', cpfSalvo.ok, cpfSalvo.why || '');
+      await sleep(650); await settle();
+    }
+    var cpfs = dataOf(await api('GET', '/prepostos?search=' + cpf)) || [];
+    var prepostoCpf = Array.isArray(cpfs) ? cpfs[0] : null;
+    ok('p15: CPF e telefone persistiram sem e-mail', !!prepostoCpf && prepostoCpf.documento === cpf && String(prepostoCpf.telefone || '').replace(/\D/g, '') === '11977776666' && !prepostoCpf.email);
+    if (prepostoCpf) {
+      st.ids.extras = st.ids.extras || [];
+      st.ids.extras.push({ path: '/prepostos/' + prepostoCpf.uuid, label: 'vendedor CPF', versioned: true }); Q.flush();
+      novo = btn(/Novo Vendedor/i); if (novo) novo.click();
+      var dlgDup = await waitFor(function () { return Q.dlg(); }, 5000);
+      if (dlgDup) {
+        Q.nativeSet(dlgDup.querySelector('#preposto-nome'), S + ' Duplicado');
+        Q.nativeSet(dlgDup.querySelector('#preposto-documento'), cpf);
+        Q.nativeSet(dlgDup.querySelector('#preposto-email'), 'dup.' + S.toLowerCase() + '@exemplo.com');
+        await Q.submitForm(dlgDup, /^Salvar$/);
+        await sleep(450); await settle();
+        ok('p15: CPF duplicado mostra conflito', /já existe no cadastro/.test(Q.bodyText()));
+        var cancelarDup = btn(/^Cancelar$/, dlgDup); if (cancelarDup) cancelarDup.click();
+        await sleep(250);
+      }
+      var acoesCpf = document.querySelector('button[aria-label="Ações de ' + S + ' CPF"]');
+      if (acoesCpf) { acoesCpf.click(); await sleep(250); }
+      var excluirCpf = item(all('[role=menu] [role=menuitem]').filter(Q.vis), /^Excluir$/);
+      ok('p15: menu do vendedor CPF tem Excluir', !!excluirCpf);
+      if (excluirCpf) {
+        excluirCpf.click();
+        var confirmaCpf = await waitFor(function () { return Q.dlg(); }, 5000);
+        var botaoExcluir = btn(/^Excluir$/, confirmaCpf || document);
+        if (botaoExcluir) botaoExcluir.click();
+        await sleep(600); await settle();
+        var cpfRemovido = await api('GET', '/prepostos/' + prepostoCpf.uuid);
+        ok('p15: vendedor CPF excluído pela tela', cpfRemovido.status === 404, cpfRemovido.status);
+      }
     }
 
     /* 3. pedido com preposto: tela de edição mostra no campo Vendedor */
@@ -1212,6 +1273,52 @@
     var vendas = dataOf(await api('GET', '/prepostos/vendas?preposto_uuid=' + preposto.uuid)) || [];
     var venda = vendas[0];
     ok('p15: API da venda com 3%', venda && venda.perc_comissao === '3.00' && near(venda.valor_comissao, esperado), venda && JSON.stringify([venda.perc_comissao, venda.valor_comissao]));
+
+    function linhaDaNota() { return all('tbody tr').filter(function (tr) { return Q.vis(tr) && tr.innerText.indexOf(S + '-NF1') >= 0; })[0]; }
+    var buscaVenda = document.querySelector('input[aria-label="Buscar comissões de vendedores"]');
+    if (buscaVenda) {
+      Q.nativeSet(buscaVenda, S + '-NF1'); await sleep(850); await settle();
+      ok('p15: filtro por busca da NF mantém a venda', !!linhaDaNota());
+      Q.nativeSet(buscaVenda, S + '-INEXISTENTE'); await sleep(850); await settle();
+      ok('p15: busca inexistente esconde a venda', !linhaDaNota());
+      Q.nativeSet(buscaVenda, ''); await sleep(850); await settle();
+    }
+    var statusVenda = document.querySelector('select[aria-label="Filtrar por status"]');
+    if (statusVenda) {
+      Q.nativeSet(statusVenda, 'aguardando'); await sleep(450); await settle();
+      ok('p15: filtro Aguardando mostra a venda', !!linhaDaNota());
+      Q.nativeSet(statusVenda, 'liberada'); await sleep(450); await settle();
+      ok('p15: filtro Liberada esconde venda aguardando', !linhaDaNota());
+      Q.nativeSet(statusVenda, ''); await sleep(450); await settle();
+    }
+    var filtroVendedor = document.querySelector('input[role=combobox][aria-label="Filtrar por vendedor"]');
+    if (filtroVendedor) {
+      var vendedorEscolhido = await Q.fillCombobox(filtroVendedor, S + ' Preposto');
+      await sleep(450); await settle();
+      ok('p15: filtro por vendedor externo mantém a venda', vendedorEscolhido.ok && !!linhaDaNota(), vendedorEscolhido.picked || vendedorEscolhido.why);
+      await Q.clearCombobox(filtroVendedor); await sleep(450); await settle();
+    }
+    var filtroFornecedor = document.querySelector('input[role=combobox][aria-label="Filtrar por fornecedor"]');
+    if (filtroFornecedor) {
+      var fornecedorEscolhido = await Q.fillCombobox(filtroFornecedor, S);
+      await sleep(450); await settle();
+      ok('p15: filtro por fornecedor mantém a venda', fornecedorEscolhido.ok && !!linhaDaNota(), fornecedorEscolhido.picked || fornecedorEscolhido.why);
+      await Q.clearCombobox(filtroFornecedor); await sleep(450); await settle();
+    }
+    var filtroInicio = document.querySelector('input[type=date][aria-label="Data inicial"]');
+    var filtroFim = document.querySelector('input[type=date][aria-label="Data final"]');
+    if (filtroInicio && filtroFim) {
+      var fimOriginal = filtroFim.value;
+      var anoMes = hojeSP.slice(0, 7).split('-');
+      var fimMesAnterior = new Date(Number(anoMes[0]), Number(anoMes[1]) - 1, 0);
+      var mesAnterior = fimMesAnterior.getFullYear() + '-' + String(fimMesAnterior.getMonth() + 1).padStart(2, '0');
+      Q.nativeSet(filtroInicio, mesAnterior + '-01'); await sleep(350); await settle();
+      Q.nativeSet(filtroFim, mesAnterior + '-' + String(fimMesAnterior.getDate()).padStart(2, '0'));
+      await sleep(500); await settle();
+      ok('p15: período anterior esconde a venda atual', !linhaDaNota());
+      Q.nativeSet(filtroFim, fimOriginal); await sleep(500); await settle();
+      ok('p15: período restaurado mostra a venda', !!linhaDaNota());
+    }
 
     /* 6. vendedor só libera depois que a empresa recebe a comissão da NF (aba Comissão) */
     ok('p15: venda nasce aguardando a empresa', venda && venda.situacao === 'aguardando', venda && venda.situacao);
