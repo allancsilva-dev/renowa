@@ -235,7 +235,8 @@ function BuscaInput({ value, onChange, label, placeholder = BUSCA_PLACEHOLDER }:
 
 function FinanceToolbar({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className='grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end'>
+    // Sem ação, nada de segunda coluna: o `gap` dela encurtava a linha de filtros em 12px.
+    <div className={`grid gap-3 xl:items-end ${action ? 'xl:grid-cols-[minmax(0,1fr)_auto]' : ''}`}>
       <div className='grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end'>
         {children}
       </div>
@@ -1203,24 +1204,7 @@ function VendedoresComissoes() {
 
   return (
     <div className='space-y-5'>
-      <FinanceToolbar
-        action={(
-          <div className='flex flex-col items-end gap-1'>
-            <button
-              type='button'
-              onClick={gerarRelatorio}
-              aria-disabled={relatorioBloqueado}
-              aria-busy={relatorio.gerando}
-              aria-describedby={motivoSemRelatorio ? relatorioHintId : undefined}
-              className={`flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${relatorioBloqueado ? 'cursor-not-allowed opacity-50' : 'hover:bg-slate-50'}`}
-            >
-              {relatorio.gerando ? <Loader2 className='h-4 w-4 animate-spin motion-reduce:animate-none' aria-hidden='true' /> : <Printer className='h-4 w-4' aria-hidden='true' />}
-              {relatorio.gerando ? 'Gerando…' : 'Gerar relatório'}
-            </button>
-            {motivoSemRelatorio && <p id={relatorioHintId} className='max-w-56 text-right text-xs text-slate-500'>{motivoSemRelatorio}</p>}
-          </div>
-        )}
-      >
+      <FinanceToolbar>
         <FiltroIntervaloDatas value={periodo} onChange={setPeriodo} />
         <BuscaInput value={search} onChange={setSearch} label='Buscar comissões de vendedores' placeholder='NF, nº pedido, vendedor ou cliente' />
         {podeVerFornecedores && (
@@ -1240,8 +1224,27 @@ function VendedoresComissoes() {
             <option value='pago'>Pago</option>
           </select>
         </label>
+        {/* Entra na grade dos filtros, não no slot `action`: assim ocupa a célula
+            livre ao lado de Status, alinha pela base dos campos e, na linha única
+            do desktop, vai para o fim da linha. */}
+        <button
+          type='button'
+          onClick={gerarRelatorio}
+          aria-disabled={relatorioBloqueado}
+          aria-busy={relatorio.gerando}
+          aria-describedby={motivoSemRelatorio ? relatorioHintId : undefined}
+          className={`flex min-h-11 items-center justify-self-end sm:col-start-2 xl:ml-auto gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${relatorioBloqueado ? 'cursor-not-allowed opacity-50' : 'hover:bg-slate-50'}`}
+        >
+          {relatorio.gerando ? <Loader2 className='h-4 w-4 animate-spin motion-reduce:animate-none' aria-hidden='true' /> : <Printer className='h-4 w-4' aria-hidden='true' />}
+          {relatorio.gerando ? 'Gerando…' : 'Gerar relatório'}
+        </button>
       </FinanceToolbar>
-      <p className='text-xs text-slate-500'>Aguardando empresa: mês da NF. Liberada ou paga: mês em que a empresa recebeu a comissão.</p>
+      {/* O motivo do bloqueio fica na linha de ajuda, sob o botão: dentro da coluna
+          do botão ele empurrava o botão para cima, fora da base dos filtros. */}
+      <div className='flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-6'>
+        <p className='text-xs text-slate-500'>Aguardando empresa: mês da NF. Liberada ou paga: mês em que a empresa recebeu a comissão.</p>
+        {motivoSemRelatorio && <p id={relatorioHintId} className='text-xs text-slate-600 sm:shrink-0 sm:text-right'>{motivoSemRelatorio}</p>}
+      </div>
       <WriteError message={fornecedoresError} />
       <WriteError message={pageError} />
       <WriteError message={relatorio.error} />
