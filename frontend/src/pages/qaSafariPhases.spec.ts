@@ -19,6 +19,7 @@ describe('driver Safari — captura temporária de window.open', () => {
 
     const button = {
       disabled: false,
+      getAttribute: () => null,
       click: () => {
         URL.createObjectURL(pdfBlob);
         window.open('', '_blank');

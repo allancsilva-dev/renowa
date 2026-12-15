@@ -675,12 +675,13 @@
     return function () { window.open = openOriginal; };
   }
 
-  async function gerarPdf(nome) {
+  async function gerarPdf(nome, rotulo) {
     var restaurarOpen = armarCapturaPdf();
     try {
-      var b = btn(/Gerar PDF|Baixar PDF|Gerar papel/i);
+      var b = btn(rotulo || /Gerar PDF|Baixar PDF|Gerar papel/i);
       if (!ok('botão de PDF (' + nome + ') existe', !!b)) return null;
-      ok('botão de PDF (' + nome + ') habilitado', !b.disabled);
+      /* `aria-disabled` cobre o botão que continua focável para ler o motivo do bloqueio. */
+      ok('botão de PDF (' + nome + ') habilitado', !b.disabled && b.getAttribute('aria-disabled') !== 'true');
       b.click();
       var blob = await waitFor(function () { return window.__QA_BLOB; }, 30000);
       ok('PDF (' + nome + ') gerou blob', !!blob, blob && (blob.type + ' ' + blob.size + 'B'));
@@ -1365,6 +1366,26 @@
     await abrirVendedores();
     await waitFor(function () { return !!linhaVenda(); }, 8000);
     ok('p15: tela mostra "LIBERADA"', /LIBERADA/.test(Q.bodyText()));
+
+    /* 7a. "Gerar relatório": demonstrativo do vendedor com o que a tela mostra.
+       Sem vendedor fica bloqueado; com o vendedor da rodada gera o PDF e baixa
+       `comissao-<vendedor>-<inicio>_<fim>.pdf` (conferido fora com pdftotext). */
+    var botaoRelatorio = btn(/^Gerar relatório$/);
+    ok('p15: botão "Gerar relatório" existe', !!botaoRelatorio);
+    ok('p15: relatório bloqueado sem vendedor', !!botaoRelatorio && botaoRelatorio.getAttribute('aria-disabled') === 'true');
+    ok('p15: relatório explica que falta o vendedor', /Escolha um vendedor para gerar o relatório/.test(Q.bodyText()));
+    var filtroVendedorRel = document.querySelector('input[role=combobox][aria-label="Filtrar por vendedor"]');
+    /* Sem o filtro o PDF não seria testado: falha visível em vez de pular. */
+    if (ok('p15: filtro de vendedor existe para o relatório', !!filtroVendedorRel)) {
+      var escolhidoRel = await Q.fillCombobox(filtroVendedorRel, S + ' Preposto');
+      await sleep(600); await settle();
+      ok('p15: vendedor da rodada escolhido para o relatório', escolhidoRel.ok, escolhidoRel.picked || escolhidoRel.why);
+      await waitFor(function () { var b = btn(/^Gerar relatório$/); return b && b.getAttribute('aria-disabled') === 'false'; }, 8000);
+      var rel = await gerarPdf('relatório de comissão', /^Gerar relatório$/);
+      if (rel) ok('p15: relatório tem logo e cabe numa página', rel.imagens >= 1 && rel.pages === 1, rel.imagens + ' imagens, ' + rel.pages + ' páginas');
+      st.ids.relatorioComissao = { esperadoComissao: esperado, valorNota: valorNota, vendedor: S + ' Preposto' }; Q.flush();
+      await Q.clearCombobox(filtroVendedorRel); await sleep(450); await settle();
+    }
     lv = linhaVenda();
     g = lv && lv.querySelector('button[aria-haspopup="menu"]');
     if (g) { g.click(); await sleep(400); }
