@@ -1,7 +1,7 @@
 import { cloneElement, useState, useEffect, useCallback, useId, useRef } from 'react';
 import {
   Plus, Wallet, TrendingDown, BarChart2, Trash2, Package, User, Pin, RefreshCw, CheckCircle2, Pencil,
-  ArrowDown, ArrowUp, CalendarCheck, AlertTriangle, Undo2, Percent,
+  ArrowDown, ArrowUp, CalendarCheck, AlertTriangle, Undo2, Percent, Printer, Loader2,
 } from 'lucide-react';
 import api from '@/lib/apiClient';
 import { InputMoney } from '@/components/ui/InputMoney';
@@ -25,6 +25,8 @@ import {
   alterarPercentualVenda, fetchPrepostoVendas, fetchVendedoresOpcoes, registrarPagamentoVenda,
   type PrepostoVenda, type PrepostoVendasTotais, type SituacaoVenda,
 } from '@/services/prepostos.service';
+import { useComissaoVendedorPdf } from '@/hooks/useComissaoVendedorPdf';
+import { MSG_LIMITE, RELATORIO_MAX_LINHAS } from '@/lib/comissaoVendedorRelatorio';
 
 // ─── Formatação ──────────────────────────────────────────────────────────────
 
@@ -233,7 +235,8 @@ function BuscaInput({ value, onChange, label, placeholder = BUSCA_PLACEHOLDER }:
 
 function FinanceToolbar({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className='grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end'>
+    // Sem ação, nada de segunda coluna: o `gap` dela encurtava a linha de filtros em 12px.
+    <div className={`grid gap-3 xl:items-end ${action ? 'xl:grid-cols-[minmax(0,1fr)_auto]' : ''}`}>
       <div className='grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end'>
         {children}
       </div>
@@ -1080,6 +1083,37 @@ function VendedoresComissoes() {
   const { data, meta, isLoading, error, goToPage, reload } = usePaginatedQuery<PrepostoVenda>({ fetcher });
   const totais = (meta as (typeof meta & { totais?: PrepostoVendasTotais }) | null)?.totais;
 
+  // Relatório = o que a tabela mostra para UM vendedor (o papel leva a assinatura dele).
+  const relatorio = useComissaoVendedorPdf();
+  const relatorioHintId = useId();
+  // `debouncedSearch` já vem aparado: comparar com o texto cru travaria o botão por um espaço no fim.
+  const buscaPendente = search.trim() !== debouncedSearch;
+  const totalLista = meta?.total ?? 0;
+  const motivoSemRelatorio = !vendedorKey
+    ? 'Escolha um vendedor para gerar o relatório.'
+    : isLoading || buscaPendente ? null
+      : error ? 'A lista não carregou. Tente de novo antes de gerar o relatório.'
+        : totalLista === 0 ? 'Nenhuma comissão para imprimir com estes filtros.'
+          : totalLista > RELATORIO_MAX_LINHAS ? MSG_LIMITE : null;
+  const relatorioBloqueado = relatorio.gerando || isLoading || buscaPendente || motivoSemRelatorio != null;
+  const limparRelatorio = relatorio.limpar;
+  useEffect(() => { limparRelatorio(); }, [periodo, status, fornecedorId, vendedorKey, debouncedSearch, limparRelatorio]);
+
+  function gerarRelatorio() {
+    if (relatorioBloqueado || !vendedorKey) return;
+    const [tipo, uuid] = vendedorKey.split(':');
+    if ((tipo !== 'usuario' && tipo !== 'preposto') || !uuid) return;
+    void relatorio.gerar({
+      inicio: periodo.inicio,
+      fim: periodo.fim,
+      vendedor: { tipo, uuid },
+      vendedorNome: vendedorLabel,
+      status,
+      fornecedorId: fornecedorId ? Number(fornecedorId) : undefined,
+      search: debouncedSearch || undefined,
+    });
+  }
+
   const hoje = hojeLocal();
   const dataMinima = acao?.venda.data_liberacao ?? acao?.venda.data_faturamento ?? null;
   const dataPagamentoValida = isDataCompleta(dataPagamento) && dataPagamento <= hoje && (!dataMinima || dataPagamento >= dataMinima);
@@ -1189,10 +1223,33 @@ function VendedoresComissoes() {
             <option value='pago'>Pago</option>
           </select>
         </label>
+        {/* Entra na grade dos filtros, não no slot `action`: assim ocupa a célula
+            livre ao lado de Status, alinha pela base dos campos e, na linha única
+            do desktop, vai para o fim da linha. */}
+        <button
+          type='button'
+          onClick={gerarRelatorio}
+          aria-disabled={relatorioBloqueado}
+          aria-busy={relatorio.gerando}
+          aria-describedby={motivoSemRelatorio ? relatorioHintId : undefined}
+          className={`flex min-h-11 items-center justify-self-end sm:col-start-2 xl:ml-auto gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${relatorioBloqueado ? 'cursor-not-allowed opacity-50' : 'hover:bg-slate-50'}`}
+        >
+          {relatorio.gerando ? <Loader2 className='h-4 w-4 animate-spin motion-reduce:animate-none' aria-hidden='true' /> : <Printer className='h-4 w-4' aria-hidden='true' />}
+          {relatorio.gerando ? 'Gerando…' : 'Gerar relatório'}
+        </button>
       </FinanceToolbar>
-      <p className='text-xs text-slate-500'>Aguardando empresa: mês da NF. Liberada ou paga: mês em que a empresa recebeu a comissão.</p>
+      {/* O motivo do bloqueio fica na linha de ajuda, sob o botão: dentro da coluna
+          do botão ele empurrava o botão para cima, fora da base dos filtros. */}
+      <div className='flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-6'>
+        <p className='text-xs text-slate-500'>Aguardando empresa: mês da NF. Liberada ou paga: mês em que a empresa recebeu a comissão.</p>
+        {motivoSemRelatorio && <p id={relatorioHintId} className='text-xs text-slate-600 sm:shrink-0 sm:text-right'>{motivoSemRelatorio}</p>}
+      </div>
       <WriteError message={fornecedoresError} />
       <WriteError message={pageError} />
+      <WriteError message={relatorio.error} />
+      {relatorio.warning && (
+        <div role='status' className='rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700'>{relatorio.warning}</div>
+      )}
 
       <div className='grid grid-cols-2 sm:grid-cols-4 gap-3'>
         {[

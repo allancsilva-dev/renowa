@@ -28,6 +28,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.4.0',
+    date: '2026-12-15',
+    commit: 'b28bb3b',
+    items: [
+      { tipo: 'novo', texto: 'No Financeiro, na aba Vendedores, agora você pode gerar em PDF o demonstrativo de comissão do vendedor, pronto para imprimir e assinar.' },
+    ],
+  },
+  {
     version: '1.3.0',
     date: '2026-12-02',
     commit: '35ab894',
