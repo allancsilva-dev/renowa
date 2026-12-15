@@ -448,16 +448,20 @@ export class OrdersService {
         substituiTodos: true,
       });
 
-      for (const values of calculatedItems) {
-        const existing = byUuid.get(values.uuid!);
-        if (existing) {
-          Object.assign(existing, values, { deleted_at: null });
-          await itemRepo.save(existing);
-        } else {
-          await itemRepo.save(itemRepo.create(values));
-        }
-      }
-
+      // A guarda acima valida só o estado FINAL. Os índices únicos parciais da
+      // 0044 (`uq_itens_pedido_produto`, `uq_itens_pedido_codigo_manual`) valem
+      // a cada INSERT/UPDATE, linha por linha (índice parcial não aceita
+      // DEFERRABLE). Por isso um estado INTERMEDIÁRIO repetido também derrubava
+      // o save com 23505, e a tela mostrava "Registro duplicado":
+      //   - o usuário removia um item e adicionava o mesmo produto/código numa
+      //     linha nova. A linha antiga só era apagada DEPOIS que a nova era
+      //     gravada;
+      //   - dois itens trocavam produto/código entre si. Ao gravar o primeiro,
+      //     o segundo ainda tinha o valor antigo.
+      // A ordem abaixo evita os dois casos: (1) apaga os omitidos; (2) solta a
+      // chave das linhas vivas que vão TROCAR de produto/código; (3) grava.
+      // Tudo acontece na mesma transação, com o pedido travado, e ninguém de
+      // fora vê o estado intermediário.
       const omitted = existingItems.filter((item) => !item.deleted_at && !requested.has(item.uuid));
       if (omitted.length) {
         const ids = omitted.map((item) => item.id);
@@ -468,6 +472,34 @@ export class OrdersService {
           [user.tenantId, ids],
         );
         await itemRepo.softRemove(omitted);
+      }
+
+      const trocamDeChave = calculatedItems.flatMap((values) => {
+        const existing = byUuid.get(values.uuid!);
+        if (!existing || existing.deleted_at) return [];
+        const mesmaChave = existing.produto_id === (values.produto_id ?? null)
+          && existing.codigo_manual === (values.codigo_manual ?? null);
+        return mesmaChave ? [] : [existing.id];
+      });
+      if (trocamDeChave.length) {
+        // Sem `version + 1`: o save logo abaixo grava a linha e já incrementa a
+        // versão. Assim o item continua com +1 por edição. O `save` relê a linha
+        // do banco antes de comparar, então vê o NULL e grava o valor novo.
+        await manager.query(
+          `UPDATE itens_pedido SET produto_id = NULL, codigo_manual = NULL
+            WHERE tenant_id = $1 AND id = ANY($2::int[])`,
+          [user.tenantId, trocamDeChave],
+        );
+      }
+
+      for (const values of calculatedItems) {
+        const existing = byUuid.get(values.uuid!);
+        if (existing) {
+          Object.assign(existing, values, { deleted_at: null });
+          await itemRepo.save(existing);
+        } else {
+          await itemRepo.save(itemRepo.create(values));
+        }
       }
 
       const totals = this.totalsFromItems(calculatedItems);

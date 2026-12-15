@@ -987,3 +987,109 @@ describe('OrdersService — código duplicado entre itens do pedido', () => {
     } as any, admin)).resolves.toEqual({ uuid: orderUuid });
   });
 });
+
+/**
+ * Editar itens sem esbarrar nos índices únicos da 0044 no meio do caminho.
+ * A guarda valida o estado FINAL, mas o banco checa linha a linha. Antes, a
+ * ordem de gravação criava um estado intermediário repetido e o PUT caía em
+ * 23505 ("Registro duplicado") com uma lista final válida.
+ */
+describe('OrdersService.update — ordem de gravação dos itens', () => {
+  const orderUuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const uuidA = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01';
+  const uuidB = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02';
+  const uuidNovo = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee03';
+
+  const dtoBase = {
+    uuid: orderUuid,
+    cliente_uuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    fornecedor_uuid: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    version: 1,
+  };
+
+  const item = (uuid: string, codigo_manual: string, qtd_caixas = 1) => ({
+    uuid, codigo_manual, qtd_caixas, qtd_unitaria: 1, preco_unitario: 10,
+  });
+
+  function subject() {
+    const eventos: string[] = [];
+    const order = {
+      id: 1, uuid: orderUuid, tenant_id: 'tenant-a', version: 1,
+      status: 'em_aberto', origem: 'interno', vendedor_id: null,
+    };
+    const existentes = [
+      { id: 101, uuid: uuidA, pedido_id: 1, produto_id: null, codigo_manual: 'ABC', deleted_at: null },
+      { id: 102, uuid: uuidB, pedido_id: 1, produto_id: null, codigo_manual: 'XYZ', deleted_at: null },
+    ];
+    const orderRepo = { findOne: jest.fn().mockResolvedValue(order), save: jest.fn() };
+    const itemRepo = {
+      find: jest.fn().mockResolvedValue(existentes),
+      create: jest.fn((values: unknown) => values),
+      save: jest.fn(async (value: { uuid: string; codigo_manual: string }) => {
+        eventos.push(`save ${value.uuid} ${value.codigo_manual}`);
+        return value;
+      }),
+      softRemove: jest.fn(async (rows: Array<{ uuid: string }>) => {
+        eventos.push(`softRemove ${rows.map((row) => row.uuid).join(',')}`);
+      }),
+    };
+    const query = jest.fn(async (sql: string, params: unknown[] = []) => {
+      if (/UPDATE itens_pedido SET produto_id = NULL/.test(sql)) {
+        eventos.push(`libera ${(params[1] as number[]).join(',')}`);
+        return [];
+      }
+      if (sql.includes('FROM itens_pedido') || sql.includes('FROM produtos')) return [];
+      if (sql.includes('UPDATE pedido_item_fotos')) return [];
+      return [{ id: 10 }];
+    });
+    const manager = {
+      getRepository: jest.fn((entity: { name: string }) => (
+        entity.name === 'Order' ? orderRepo : itemRepo
+      )),
+      query,
+    };
+    const dataSource = { transaction: jest.fn((cb: any) => cb(manager)) } as any;
+    const service = new OrdersService({} as any, {} as any, {} as any, dataSource);
+    jest.spyOn(service, 'findOne').mockResolvedValue({ uuid: orderUuid } as any);
+    return { service, eventos, orderRepo };
+  }
+
+  it('remove um item e re-adiciona o mesmo código em linha nova: apaga a antiga ANTES de gravar a nova', async () => {
+    const { service, eventos, orderRepo } = subject();
+
+    await expect(service.update(orderUuid, {
+      ...dtoBase, itens: [item(uuidNovo, 'ABC'), item(uuidB, 'XYZ')],
+    } as any, admin)).resolves.toEqual({ uuid: orderUuid });
+
+    expect(eventos).toEqual([
+      `softRemove ${uuidA}`,
+      `save ${uuidNovo} ABC`,
+      `save ${uuidB} XYZ`,
+    ]);
+    expect(orderRepo.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('troca o código entre duas linhas: solta a chave das duas antes do primeiro save', async () => {
+    const { service, eventos } = subject();
+
+    await expect(service.update(orderUuid, {
+      ...dtoBase, itens: [item(uuidA, 'XYZ'), item(uuidB, 'ABC')],
+    } as any, admin)).resolves.toEqual({ uuid: orderUuid });
+
+    expect(eventos).toEqual([
+      'libera 101,102',
+      `save ${uuidA} XYZ`,
+      `save ${uuidB} ABC`,
+    ]);
+  });
+
+  it('não solta chave de linha que mantém produto e código', async () => {
+    const { service, eventos } = subject();
+
+    await expect(service.update(orderUuid, {
+      ...dtoBase, itens: [item(uuidA, 'ABC', 3), item(uuidB, 'XYZ', 5)],
+    } as any, admin)).resolves.toEqual({ uuid: orderUuid });
+
+    expect(eventos).toEqual([`save ${uuidA} ABC`, `save ${uuidB} XYZ`]);
+  });
+});
