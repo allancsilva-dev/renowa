@@ -15,7 +15,8 @@ function textos(node: ReactNode): string[] {
 function linhasDoPapel(props: Partial<ComissaoVendedorPdfProps> = {}) {
   return textos(ComissaoVendedorPdf({
     vendedor: 'Luana Souza', inicio: '2026-08-01', fim: '2026-12-31', linhas: [venda('a'), venda('b', { valor_faturado: '500.50', perc_comissao: '2.5', valor_comissao: '12.51', situacao: 'pago' })],
-    emitidoEm: new Date('2026-12-15T10:00:00'),
+    // 13:00 UTC = 10:00 em Brasília (UTC-3).
+    emitidoEm: new Date('2026-12-15T13:00:00Z'),
     ...props,
   })).join('|');
 }
@@ -48,9 +49,11 @@ describe('ComissaoVendedorPdf', () => {
     expect(papel.match(/R\$ 42,51/g)).toHaveLength(1);
   });
 
-  it('cabeçalho traz só vendedor, período e local e data automáticos', () => {
+  it('cabeçalho traz só vendedor, período e data e hora de Brasília, sem cidade', () => {
     const papel = linhasDoPapel();
-    expect(papel).toContain('VENDEDOR|Luana Souza|PERÍODO|01/08/2026 a 31/12/2026|LOCAL E DATA|____________________, 15/12/2026 às 10:00');
+    expect(papel).toContain('VENDEDOR|Luana Souza|PERÍODO|01/08/2026 a 31/12/2026|DATA E HORA|15/12/2026 às 10:00');
+    expect(papel).toContain('Emitido em |15/12/2026|, |10:00:00');
+    expect(papel).not.toContain('____');
     expect(papel).not.toMatch(/STATUS|BUSCA|Aguardando empresa|Liberada\||Pago\|/);
     expect(papel).not.toContain('FORNECEDOR|Todos');
   });
@@ -59,6 +62,11 @@ describe('ComissaoVendedorPdf', () => {
     const papel = linhasDoPapel();
     expect(papel).toMatch(/Renowa Representações\|Empresa\|Luana Souza\|Vendedor$/);
     expect(papel).not.toContain('Local e data:');
+  });
+
+  it('usa o horário de Brasília mesmo quando a data já virou em UTC', () => {
+    // 02:30 UTC do dia 16 ainda é 23:30 do dia 15 em Brasília.
+    expect(linhasDoPapel({ emitidoEm: new Date('2026-12-16T02:30:00Z') })).toContain('DATA E HORA|15/12/2026 às 23:30');
   });
 
   it('mantém as larguras das colunas somando 100%', () => {

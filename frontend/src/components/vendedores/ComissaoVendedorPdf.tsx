@@ -47,10 +47,14 @@ const COLS = { fornecedor: '22%', cliente: '26%', data: '11%', valor: '15%', per
 export const comissaoVendedorPdfColunas = COLS;
 
 /**
- * Cidade impressa em "Local e data". O sistema ainda não guarda o endereço da
- * empresa: sem cidade, sai uma linha para preencher à mão; data e hora são sempre as da emissão.
+ * Data e hora da emissão sempre no horário de Brasília, qualquer que seja o
+ * fuso do computador que gera o papel.
  */
-const CIDADE_EMISSAO: string | null = null;
+const FUSO_BRASILIA = 'America/Sao_Paulo';
+const dataBrasilia = (d: Date) => d.toLocaleDateString('pt-BR', { timeZone: FUSO_BRASILIA });
+const horaBrasilia = (d: Date, segundos = false) => d.toLocaleTimeString('pt-BR', {
+  timeZone: FUSO_BRASILIA, hour: '2-digit', minute: '2-digit', ...(segundos ? { second: '2-digit' } : {}),
+});
 
 // Intl usa espaço não separável depois de "R$"; troca por espaço comum para a fonte padrão do PDF.
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -71,8 +75,7 @@ export function ComissaoVendedorPdf({ vendedor, inicio, fim, linhas, emitidoEm }
   const totais = totaisDoRelatorio(linhas);
   const w = (key: keyof typeof COLS) => ({ width: COLS[key] });
   const periodo = `${data(inicio)} a ${data(fim)}`;
-  const horaEmissao = emitidoEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const localData = `${CIDADE_EMISSAO ?? '____________________'}, ${emitidoEm.toLocaleDateString('pt-BR')} às ${horaEmissao}`;
+  const dataHora = `${dataBrasilia(emitidoEm)} às ${horaBrasilia(emitidoEm)}`;
 
   return <Document title={`Demonstrativo de comissão — ${vendedor}`} author='Renowa Representações'>
     <Page size='A4' orientation='portrait' style={styles.page} wrap>
@@ -86,7 +89,7 @@ export function ComissaoVendedorPdf({ vendedor, inicio, fim, linhas, emitidoEm }
       <View style={styles.footer} fixed>
         <Text>Demonstrativo de comissão · Renowa Representações — Documento não fiscal</Text>
         <Text render={({ pageNumber, totalPages }) => `Página ${pageNumber} de ${totalPages}`} />
-        <Text>Emitido em {emitidoEm.toLocaleString('pt-BR')}</Text>
+        <Text>Emitido em {dataBrasilia(emitidoEm)}, {horaBrasilia(emitidoEm, true)}</Text>
       </View>
 
       <View style={styles.infoGrid}>
@@ -95,7 +98,7 @@ export function ComissaoVendedorPdf({ vendedor, inicio, fim, linhas, emitidoEm }
         </View>
         <View style={styles.infoCol}>
           <View style={styles.field}><Text style={styles.fieldLabel}>PERÍODO</Text><Text style={styles.fieldValue}>{periodo}</Text></View>
-          <View style={styles.field}><Text style={styles.fieldLabel}>LOCAL E DATA</Text><Text style={styles.fieldValue}>{localData}</Text></View>
+          <View style={styles.field}><Text style={styles.fieldLabel}>DATA E HORA</Text><Text style={styles.fieldValue}>{dataHora}</Text></View>
         </View>
       </View>
 
