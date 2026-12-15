@@ -58,6 +58,23 @@ describe('ComissaoVendedorPdf', () => {
     expect(papel).not.toContain('FORNECEDOR|Todos');
   });
 
+  it('destaca o nome do vendedor no quadro de informações: maior e em negrito', () => {
+    // Primeiro elemento cujo texto é só o nome: o campo VENDEDOR (a assinatura vem depois).
+    function estiloDoNome(node: ReactNode): Record<string, unknown> | null {
+      if (Array.isArray(node)) {
+        for (const filho of node) { const achou = estiloDoNome(filho); if (achou) return achou; }
+        return null;
+      }
+      if (!isValidElement<{ children?: ReactNode; style?: Record<string, unknown> }>(node)) return null;
+      if (node.props.style && textos(node.props.children).join('') === 'Luana Souza') return node.props.style;
+      return estiloDoNome(node.props.children);
+    }
+    const estilo = estiloDoNome(ComissaoVendedorPdf({
+      vendedor: 'Luana Souza', inicio: '2026-08-01', fim: '2026-12-31', linhas: [], emitidoEm: new Date('2026-12-15T13:00:00Z'),
+    }));
+    expect(estilo).toMatchObject({ fontFamily: 'Helvetica-Bold', fontSize: 11 });
+  });
+
   it('termina com as duas assinaturas, sem linha de local e data para preencher', () => {
     const papel = linhasDoPapel();
     expect(papel).toMatch(/Renowa Representações\|Empresa\|Luana Souza\|Vendedor$/);
