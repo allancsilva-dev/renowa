@@ -86,6 +86,11 @@ case "${1:-}" in
     js "localStorage.getItem('__QA_R')"
     ;;
   vendedores)
+    # Injeta ANTES do reset: com a aba recém-recarregada (o Vite recarrega ao
+    # editar o app) `QA` não existe, o reset não faz nada e a injeção seguinte
+    # restaura do localStorage os ids da rodada anterior — cliente já apagado,
+    # pedido recusado com 400 e preposto da rodada esquecido no banco.
+    "$0" inject >/dev/null
     "$0" reset >/dev/null
     "$0" inject >/dev/null
     js "QA.st.vendedoresOnly=true; QA.flush()" >/dev/null
@@ -104,6 +109,7 @@ case "${1:-}" in
     (( p15_rc == 0 && p14_rc == 0 && summary_rc == 0 ))
     ;;
   all)
+    "$0" inject >/dev/null   # ver `vendedores`: sem isso o reset não roda numa aba recarregada
     "$0" reset >/dev/null
     # STAMP é calculado na injeção a partir do estado salvo: sem reinjetar depois
     # do reset, a rodada herda o stamp (e os CNPJs/códigos) da anterior.
