@@ -33,6 +33,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     commit: 'b28bb3b',
     items: [
       { tipo: 'novo', texto: 'No Financeiro, na aba Vendedores, agora você pode gerar em PDF o demonstrativo de comissão do vendedor, pronto para imprimir e assinar.' },
+      { tipo: 'correcao', texto: 'Ao editar um pedido, trocar, remover ou adicionar itens não mostra mais o aviso de registro duplicado.' },
     ],
   },
   {
