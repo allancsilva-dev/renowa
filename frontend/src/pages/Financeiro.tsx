@@ -1,7 +1,7 @@
 import { cloneElement, useState, useEffect, useCallback, useId, useRef } from 'react';
 import {
   Plus, Wallet, TrendingDown, BarChart2, Trash2, Package, User, Pin, RefreshCw, CheckCircle2, Pencil,
-  ArrowDown, ArrowUp, CalendarCheck, AlertTriangle, Undo2, Percent,
+  ArrowDown, ArrowUp, CalendarCheck, AlertTriangle, Undo2, Percent, Printer, Loader2,
 } from 'lucide-react';
 import api from '@/lib/apiClient';
 import { InputMoney } from '@/components/ui/InputMoney';
@@ -25,6 +25,8 @@ import {
   alterarPercentualVenda, fetchPrepostoVendas, fetchVendedoresOpcoes, registrarPagamentoVenda,
   type PrepostoVenda, type PrepostoVendasTotais, type SituacaoVenda,
 } from '@/services/prepostos.service';
+import { useComissaoVendedorPdf } from '@/hooks/useComissaoVendedorPdf';
+import { MSG_LIMITE, RELATORIO_MAX_LINHAS } from '@/lib/comissaoVendedorRelatorio';
 
 // ─── Formatação ──────────────────────────────────────────────────────────────
 
@@ -1080,6 +1082,38 @@ function VendedoresComissoes() {
   const { data, meta, isLoading, error, goToPage, reload } = usePaginatedQuery<PrepostoVenda>({ fetcher });
   const totais = (meta as (typeof meta & { totais?: PrepostoVendasTotais }) | null)?.totais;
 
+  // Relatório = o que a tabela mostra para UM vendedor (o papel leva a assinatura dele).
+  const relatorio = useComissaoVendedorPdf();
+  const relatorioHintId = useId();
+  // `debouncedSearch` já vem aparado: comparar com o texto cru travaria o botão por um espaço no fim.
+  const buscaPendente = search.trim() !== debouncedSearch;
+  const totalLista = meta?.total ?? 0;
+  const motivoSemRelatorio = !vendedorKey
+    ? 'Escolha um vendedor para gerar o relatório.'
+    : isLoading || buscaPendente ? null
+      : error ? 'A lista não carregou. Tente de novo antes de gerar o relatório.'
+        : totalLista === 0 ? 'Nenhuma comissão para imprimir com estes filtros.'
+          : totalLista > RELATORIO_MAX_LINHAS ? MSG_LIMITE : null;
+  const relatorioBloqueado = relatorio.gerando || isLoading || buscaPendente || motivoSemRelatorio != null;
+  const limparRelatorio = relatorio.limpar;
+  useEffect(() => { limparRelatorio(); }, [periodo, status, fornecedorId, vendedorKey, debouncedSearch, limparRelatorio]);
+
+  function gerarRelatorio() {
+    if (relatorioBloqueado || !vendedorKey) return;
+    const [tipo, uuid] = vendedorKey.split(':');
+    if ((tipo !== 'usuario' && tipo !== 'preposto') || !uuid) return;
+    void relatorio.gerar({
+      inicio: periodo.inicio,
+      fim: periodo.fim,
+      vendedor: { tipo, uuid },
+      vendedorNome: vendedorLabel,
+      status,
+      fornecedorId: fornecedorId ? Number(fornecedorId) : undefined,
+      fornecedorNome: fornecedorId ? fornecedorLabel : undefined,
+      search: debouncedSearch || undefined,
+    });
+  }
+
   const hoje = hojeLocal();
   const dataMinima = acao?.venda.data_liberacao ?? acao?.venda.data_faturamento ?? null;
   const dataPagamentoValida = isDataCompleta(dataPagamento) && dataPagamento <= hoje && (!dataMinima || dataPagamento >= dataMinima);
@@ -1169,7 +1203,24 @@ function VendedoresComissoes() {
 
   return (
     <div className='space-y-5'>
-      <FinanceToolbar>
+      <FinanceToolbar
+        action={(
+          <div className='flex flex-col items-end gap-1'>
+            <button
+              type='button'
+              onClick={gerarRelatorio}
+              aria-disabled={relatorioBloqueado}
+              aria-busy={relatorio.gerando}
+              aria-describedby={motivoSemRelatorio ? relatorioHintId : undefined}
+              className={`flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${relatorioBloqueado ? 'cursor-not-allowed opacity-50' : 'hover:bg-slate-50'}`}
+            >
+              {relatorio.gerando ? <Loader2 className='h-4 w-4 animate-spin motion-reduce:animate-none' aria-hidden='true' /> : <Printer className='h-4 w-4' aria-hidden='true' />}
+              {relatorio.gerando ? 'Gerando…' : 'Gerar relatório'}
+            </button>
+            {motivoSemRelatorio && <p id={relatorioHintId} className='max-w-56 text-right text-xs text-slate-500'>{motivoSemRelatorio}</p>}
+          </div>
+        )}
+      >
         <FiltroIntervaloDatas value={periodo} onChange={setPeriodo} />
         <BuscaInput value={search} onChange={setSearch} label='Buscar comissões de vendedores' placeholder='NF, nº pedido, vendedor ou cliente' />
         {podeVerFornecedores && (
@@ -1193,6 +1244,10 @@ function VendedoresComissoes() {
       <p className='text-xs text-slate-500'>Aguardando empresa: mês da NF. Liberada ou paga: mês em que a empresa recebeu a comissão.</p>
       <WriteError message={fornecedoresError} />
       <WriteError message={pageError} />
+      <WriteError message={relatorio.error} />
+      {relatorio.warning && (
+        <div role='status' className='rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700'>{relatorio.warning}</div>
+      )}
 
       <div className='grid grid-cols-2 sm:grid-cols-4 gap-3'>
         {[
