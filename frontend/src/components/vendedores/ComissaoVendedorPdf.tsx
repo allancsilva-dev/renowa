@@ -23,6 +23,9 @@ const styles = StyleSheet.create({
   field: { flexGrow: 1, flexDirection: 'row', borderRightWidth: 0.5, borderBottomWidth: 0.5, borderColor: '#94a3b8' },
   fieldLabel: { width: 62, flexShrink: 0, backgroundColor: '#f1f5f9', borderRightWidth: 0.5, borderRightColor: '#94a3b8', padding: 3, fontFamily: 'Helvetica-Bold', fontSize: 6, color: '#334155' },
   fieldValue: { flex: 1, padding: 3, fontSize: 7.5 },
+  // Nome do vendedor é o dado principal do demonstrativo: maior e em negrito,
+  // centralizado na altura das duas linhas da coluna da direita.
+  vendedorValue: { flex: 1, padding: 3, justifyContent: 'center', fontSize: 11, fontFamily: 'Helvetica-Bold', color: '#0D2B2B' },
   tableHeader: { flexDirection: 'row', backgroundColor: '#176b62', color: '#ffffff', paddingVertical: 5, fontFamily: 'Helvetica-Bold', fontSize: 6.5 },
   row: { flexDirection: 'row', paddingVertical: 4, borderBottomWidth: 0.5, borderBottomColor: '#e2e8f0' },
   rowAlt: { backgroundColor: '#f8fafc' },
@@ -94,7 +97,7 @@ export function ComissaoVendedorPdf({ vendedor, inicio, fim, linhas, emitidoEm }
 
       <View style={styles.infoGrid}>
         <View style={styles.infoCol}>
-          <View style={styles.field}><Text style={styles.fieldLabel}>VENDEDOR</Text><Text style={styles.fieldValue}>{vendedor}</Text></View>
+          <View style={styles.field}><Text style={styles.fieldLabel}>VENDEDOR</Text><View style={styles.vendedorValue}><Text>{vendedor}</Text></View></View>
         </View>
         <View style={styles.infoCol}>
           <View style={styles.field}><Text style={styles.fieldLabel}>PERÍODO</Text><Text style={styles.fieldValue}>{periodo}</Text></View>
