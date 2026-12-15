@@ -10,7 +10,6 @@ const POPUP_BLOQUEADO = 'O PDF foi baixado, mas a prévia não pôde ser aberta.
 
 export interface GerarRelatorioComissao extends FiltrosRelatorioComissao {
   vendedorNome: string;
-  fornecedorNome?: string;
 }
 
 /**
@@ -58,9 +57,6 @@ export function useComissaoVendedorPdf() {
           vendedor={vendedor}
           inicio={filtros.inicio}
           fim={filtros.fim}
-          status={filtros.status}
-          fornecedor={filtros.fornecedorNome}
-          busca={filtros.search}
           linhas={linhas}
           emitidoEm={new Date()}
         />,

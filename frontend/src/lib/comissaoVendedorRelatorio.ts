@@ -17,12 +17,6 @@ export const RELATORIO_PAGINA = 100;
  */
 export const RELATORIO_MAX_LINHAS = 500;
 
-export const SITUACAO_VENDA_LABEL: Record<SituacaoVenda, string> = {
-  aguardando: 'Aguardando empresa',
-  liberada: 'Liberada',
-  pago: 'Pago',
-};
-
 export interface FiltrosRelatorioComissao {
   inicio: string;
   fim: string;
@@ -94,17 +88,13 @@ export async function coletarComissoesDoVendedor(buscar: BuscarPagina, filtros: 
 export interface TotaisRelatorioComissao {
   valorNotas: string;
   comissao: string;
-  porSituacao: Record<SituacaoVenda, string>;
 }
 
 /** Soma os valores gravados (decimal exato), não recalcula: o papel bate com a tela. */
 export function totaisDoRelatorio(linhas: PrepostoVenda[]): TotaisRelatorioComissao {
-  const daSituacao = (situacao: SituacaoVenda) =>
-    sumMoney(linhas.filter((linha) => linha.situacao === situacao).map((linha) => linha.valor_comissao));
   return {
     valorNotas: sumMoney(linhas.map((linha) => linha.valor_faturado)),
     comissao: sumMoney(linhas.map((linha) => linha.valor_comissao)),
-    porSituacao: { aguardando: daSituacao('aguardando'), liberada: daSituacao('liberada'), pago: daSituacao('pago') },
   };
 }
 

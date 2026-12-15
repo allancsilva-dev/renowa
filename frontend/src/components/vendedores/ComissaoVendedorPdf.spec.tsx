@@ -14,7 +14,7 @@ function textos(node: ReactNode): string[] {
 
 function linhasDoPapel(props: Partial<ComissaoVendedorPdfProps> = {}) {
   return textos(ComissaoVendedorPdf({
-    vendedor: 'Luana Souza', inicio: '2026-08-01', fim: '2026-12-31', status: 'liberada', linhas: [venda('a'), venda('b', { valor_faturado: '500.50', perc_comissao: '2.5', valor_comissao: '12.51', situacao: 'pago' })],
+    vendedor: 'Luana Souza', inicio: '2026-08-01', fim: '2026-12-31', linhas: [venda('a'), venda('b', { valor_faturado: '500.50', perc_comissao: '2.5', valor_comissao: '12.51', situacao: 'pago' })],
     emitidoEm: new Date('2026-12-15T10:00:00'),
     ...props,
   })).join('|');
@@ -32,8 +32,9 @@ function venda(uuid: string, overrides: Partial<PrepostoVenda> = {}): PrepostoVe
 }
 
 describe('ComissaoVendedorPdf', () => {
-  it('imprime as colunas na ordem pedida pelo cliente', () => {
+  it('imprime as colunas na ordem pedida pelo cliente, sem Situação', () => {
     expect(linhasDoPapel()).toContain('FORNECEDOR|CLIENTE|DATA NF|VALOR NF|% COMISSÃO|COMISSÃO');
+    expect(linhasDoPapel()).not.toContain('SITUAÇÃO');
   });
 
   it('imprime fornecedor, cliente, data, valor, percentual e comissão de cada nota', () => {
@@ -41,36 +42,27 @@ describe('ComissaoVendedorPdf', () => {
     expect(linhasDoPapel()).toContain('R$ 500,50|2,5%|R$ 12,51');
   });
 
-  it('soma o valor das notas e o total da comissão', () => {
-    expect(linhasDoPapel()).toContain('TOTAL (|2| |notas|)|R$ 1.500,50|R$ 42,51');
+  it('linha TOTAL soma as notas; a comissão total aparece só em "Valor total"', () => {
+    const papel = linhasDoPapel();
+    expect(papel).toContain('TOTAL (|2| |notas|)|R$ 1.500,50|Valor total|R$ 42,51');
+    expect(papel.match(/R\$ 42,51/g)).toHaveLength(1);
   });
 
-  it('termina com as duas assinaturas: Renowa e o vendedor', () => {
-    expect(linhasDoPapel()).toMatch(/Renowa Representações\|Empresa\|Luana Souza\|Vendedor$/);
+  it('cabeçalho traz só vendedor, período e local e data automáticos', () => {
+    const papel = linhasDoPapel();
+    expect(papel).toContain('VENDEDOR|Luana Souza|PERÍODO|01/08/2026 a 31/12/2026|LOCAL E DATA|____________________, 15/12/2026');
+    expect(papel).not.toMatch(/STATUS|BUSCA|Aguardando empresa|Liberada\||Pago\|/);
+    expect(papel).not.toContain('FORNECEDOR|Todos');
   });
 
-  it('mostra vendedor, período, status e fornecedor no cabeçalho', () => {
-    const papel = linhasDoPapel({ fornecedor: 'Fornecedor Alfa' });
-    expect(papel).toContain('Luana Souza| · |01/08/2026 a 31/12/2026');
-    expect(papel).toContain('STATUS|Liberada');
-    expect(papel).toContain('FORNECEDOR|Fornecedor Alfa');
+  it('termina com as duas assinaturas, sem linha de local e data para preencher', () => {
+    const papel = linhasDoPapel();
+    expect(papel).toMatch(/Renowa Representações\|Empresa\|Luana Souza\|Vendedor$/);
+    expect(papel).not.toContain('Local e data:');
   });
 
-  it('com status "Todos", acrescenta a coluna Situação e o resumo por situação', () => {
-    const papel = linhasDoPapel({ status: '' });
-    expect(papel).toContain('DATA NF|SITUAÇÃO|VALOR NF');
-    expect(papel).toContain('01/10/2026|Pago|R$ 500,50');
-    expect(papel).toContain('Aguardando empresa|R$ 0,00|Liberada|R$ 30,00|Pago|R$ 12,51');
-  });
-
-  it('sem "Todos", não mistura a coluna Situação', () => {
-    expect(linhasDoPapel()).not.toContain('SITUAÇÃO');
-  });
-
-  it('mantém as larguras das colunas somando 100% nos dois layouts', () => {
-    for (const cols of Object.values(comissaoVendedorPdfColunas)) {
-      const soma = Object.values(cols).reduce((total, largura) => total + Number.parseFloat(largura), 0);
-      expect(soma).toBeCloseTo(100, 5);
-    }
+  it('mantém as larguras das colunas somando 100%', () => {
+    const soma = Object.values(comissaoVendedorPdfColunas).reduce((total, largura) => total + Number.parseFloat(largura), 0);
+    expect(soma).toBeCloseTo(100, 5);
   });
 });

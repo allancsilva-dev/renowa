@@ -50,7 +50,7 @@ describe('useComissaoVendedorPdf', () => {
     expect(preview.document.write.mock.calls[0][0]).not.toContain('Luana');
     expect(preview.location.href).toBe('blob:relatorio');
     expect(downloads).toEqual(['comissao-luana-souza-2026-08-01_2026-12-31.pdf']);
-    expect(mocks.pdf.mock.calls[0][0].props).toEqual(expect.objectContaining({ vendedor: 'Luana Souza', status: 'liberada' }));
+    expect(mocks.pdf.mock.calls[0][0].props).toEqual(expect.objectContaining({ vendedor: 'Luana Souza', inicio: '2026-08-01', fim: '2026-12-31' }));
     expect(result.current.error).toBeNull();
     expect(result.current.gerando).toBe(false);
   });

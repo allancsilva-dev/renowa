@@ -101,15 +101,11 @@ describe('coletarComissoesDoVendedor', () => {
 describe('totaisDoRelatorio', () => {
   it('soma em decimal exato, sem erro de ponto flutuante', () => {
     const linhas = [
-      venda('a', { valor_faturado: '0.10', valor_comissao: '0.10', situacao: 'aguardando' }),
-      venda('b', { valor_faturado: '0.20', valor_comissao: '0.20', situacao: 'liberada' }),
-      venda('c', { valor_faturado: '1234.56', valor_comissao: '37.04', situacao: 'pago' }),
+      venda('a', { valor_faturado: '0.10', valor_comissao: '0.10' }),
+      venda('b', { valor_faturado: '0.20', valor_comissao: '0.20' }),
+      venda('c', { valor_faturado: '1234.56', valor_comissao: '37.04' }),
     ];
-    expect(totaisDoRelatorio(linhas)).toEqual({
-      valorNotas: '1234.86',
-      comissao: '37.34',
-      porSituacao: { aguardando: '0.10', liberada: '0.20', pago: '37.04' },
-    });
+    expect(totaisDoRelatorio(linhas)).toEqual({ valorNotas: '1234.86', comissao: '37.34' });
   });
 });
 

@@ -210,7 +210,7 @@ describe('Financeiro — Vendedores › Gerar relatório', () => {
     fireEvent.click(botao());
     expect(mocks.relatorio.gerar).toHaveBeenCalledWith({
       inicio: '2026-08-01', fim: '2026-12-31', vendedor: { tipo: 'usuario', uuid: 'p1' }, vendedorNome: 'Paula',
-      status: '', fornecedorId: undefined, fornecedorNome: undefined, search: undefined,
+      status: '', fornecedorId: undefined, search: undefined,
     });
   });
 

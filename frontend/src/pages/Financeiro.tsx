@@ -1110,7 +1110,6 @@ function VendedoresComissoes() {
       vendedorNome: vendedorLabel,
       status,
       fornecedorId: fornecedorId ? Number(fornecedorId) : undefined,
-      fornecedorNome: fornecedorId ? fornecedorLabel : undefined,
       search: debouncedSearch || undefined,
     });
   }
