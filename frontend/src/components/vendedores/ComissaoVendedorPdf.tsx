@@ -48,7 +48,7 @@ export const comissaoVendedorPdfColunas = COLS;
 
 /**
  * Cidade impressa em "Local e data". O sistema ainda não guarda o endereço da
- * empresa: sem cidade, sai uma linha para preencher à mão; a data é sempre a de emissão.
+ * empresa: sem cidade, sai uma linha para preencher à mão; data e hora são sempre as da emissão.
  */
 const CIDADE_EMISSAO: string | null = null;
 
@@ -71,7 +71,8 @@ export function ComissaoVendedorPdf({ vendedor, inicio, fim, linhas, emitidoEm }
   const totais = totaisDoRelatorio(linhas);
   const w = (key: keyof typeof COLS) => ({ width: COLS[key] });
   const periodo = `${data(inicio)} a ${data(fim)}`;
-  const localData = `${CIDADE_EMISSAO ?? '____________________'}, ${emitidoEm.toLocaleDateString('pt-BR')}`;
+  const horaEmissao = emitidoEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const localData = `${CIDADE_EMISSAO ?? '____________________'}, ${emitidoEm.toLocaleDateString('pt-BR')} às ${horaEmissao}`;
 
   return <Document title={`Demonstrativo de comissão — ${vendedor}`} author='Renowa Representações'>
     <Page size='A4' orientation='portrait' style={styles.page} wrap>

@@ -50,7 +50,7 @@ describe('ComissaoVendedorPdf', () => {
 
   it('cabeçalho traz só vendedor, período e local e data automáticos', () => {
     const papel = linhasDoPapel();
-    expect(papel).toContain('VENDEDOR|Luana Souza|PERÍODO|01/08/2026 a 31/12/2026|LOCAL E DATA|____________________, 15/12/2026');
+    expect(papel).toContain('VENDEDOR|Luana Souza|PERÍODO|01/08/2026 a 31/12/2026|LOCAL E DATA|____________________, 15/12/2026 às 10:00');
     expect(papel).not.toMatch(/STATUS|BUSCA|Aguardando empresa|Liberada\||Pago\|/);
     expect(papel).not.toContain('FORNECEDOR|Todos');
   });
